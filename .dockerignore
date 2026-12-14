@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.gitignore
+outputs/*
+!outputs/.gitkeep
+data/*.sqlite
+data/*.sqlite-*
+*.log
+README.md

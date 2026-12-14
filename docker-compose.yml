@@ -1,0 +1,34 @@
+services:
+  rubik-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rubik-mcp
+    restart: unless-stopped
+    shm_size: "1gb"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      # Đổi thành domain thật của bạn sau reverse proxy để link tải trả về cho MCP dùng đúng domain
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://rubik-mcp:3000}
+      - RUBIK_APP_URL=http://127.0.0.1:3000
+    volumes:
+      - rubik_outputs:/app/outputs
+      - rubik_data:/app/data
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/system"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  rubik_outputs:
+  rubik_data:
+
+networks:
+  proxy:
+    external: true
