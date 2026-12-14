@@ -34,6 +34,7 @@ export interface RenderImageResult {
 
 export interface RenderImageOptions {
   baseUrl?: string;
+  publicBaseUrl?: string;
   outputsDir?: string;
   source?: "web" | "mcp";
 }
@@ -187,7 +188,10 @@ export async function renderRubikImage(
       config,
     });
 
-    const downloadUrl = buildOutputDownloadUrl(outputPath, options.baseUrl);
+    const downloadUrl = buildOutputDownloadUrl(
+      outputPath,
+      options.publicBaseUrl ?? options.baseUrl
+    );
 
     return {
       outputPath,

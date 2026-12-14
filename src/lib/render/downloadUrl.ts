@@ -1,6 +1,22 @@
 import path from "node:path";
 import { getSetting } from "@/lib/db";
 
+/**
+ * Resolve the public origin of an incoming Next.js request behind Cloudflare Tunnel / reverse proxy.
+ */
+export function getPublicOriginFromHeaders(
+  headers: Headers,
+  fallbackOrigin: string
+): string {
+  const forwardedHost =
+    headers.get("x-forwarded-host") ?? headers.get("host");
+  const forwardedProto = headers.get("x-forwarded-proto") ?? "https";
+  if (forwardedHost) {
+    return `${forwardedProto.split(",")[0].trim()}://${forwardedHost.split(",")[0].trim()}`;
+  }
+  return fallbackOrigin;
+}
+
 export function resolvePublicBaseUrl(fallbackBaseUrl?: string): string {
   const configured =
     process.env.PUBLIC_BASE_URL ||

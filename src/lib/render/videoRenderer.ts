@@ -33,6 +33,7 @@ export interface RenderVideoResult {
 
 export interface RenderVideoOptions {
   baseUrl?: string;
+  publicBaseUrl?: string;
   outputsDir?: string;
   source?: "web" | "mcp";
 }
@@ -212,9 +213,15 @@ export async function renderRubikAnimation(
       config,
     });
 
-    const downloadUrl = buildOutputDownloadUrl(outputPath, options.baseUrl);
+    const downloadUrl = buildOutputDownloadUrl(
+      outputPath,
+      options.publicBaseUrl ?? options.baseUrl
+    );
     const movesJsonDownloadUrl = movesJsonPath
-      ? buildOutputDownloadUrl(movesJsonPath, options.baseUrl)
+      ? buildOutputDownloadUrl(
+          movesJsonPath,
+          options.publicBaseUrl ?? options.baseUrl
+        )
       : undefined;
 
     return {

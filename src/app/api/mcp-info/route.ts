@@ -12,7 +12,10 @@ import {
   cleanupOutputsDirectory,
   getCleanupStatus,
 } from "@/lib/render/cleanup";
-import { buildOutputDownloadUrl } from "@/lib/render/downloadUrl";
+import {
+  buildOutputDownloadUrl,
+  getPublicOriginFromHeaders,
+} from "@/lib/render/downloadUrl";
 
 export const runtime = "nodejs";
 
@@ -93,7 +96,11 @@ export async function GET(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json(buildMcpPayload(request.nextUrl.origin));
+  const publicOrigin = getPublicOriginFromHeaders(
+    request.headers,
+    request.nextUrl.origin
+  );
+  return NextResponse.json(buildMcpPayload(publicOrigin));
 }
 
 export async function POST(request: NextRequest) {
@@ -110,5 +117,9 @@ export async function POST(request: NextRequest) {
     cleanupOutputsDirectory();
   }
 
-  return NextResponse.json(buildMcpPayload(request.nextUrl.origin));
+  const publicOrigin = getPublicOriginFromHeaders(
+    request.headers,
+    request.nextUrl.origin
+  );
+  return NextResponse.json(buildMcpPayload(publicOrigin));
 }

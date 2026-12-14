@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, getSessionUser } from "@/lib/db";
-import { renderRubikImage, type RenderImageInput } from "@/lib/render";
+import {
+  getPublicOriginFromHeaders,
+  renderRubikImage,
+  type RenderImageInput,
+} from "@/lib/render";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -13,10 +17,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as RenderImageInput;
-    const origin = request.nextUrl.origin;
+    const publicOrigin = getPublicOriginFromHeaders(
+      request.headers,
+      request.nextUrl.origin
+    );
 
     const result = await renderRubikImage(body, {
-      baseUrl: origin,
+      baseUrl: "http://127.0.0.1:3000",
+      publicBaseUrl: publicOrigin,
       source: "web",
     });
 

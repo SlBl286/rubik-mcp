@@ -38,10 +38,15 @@ export async function POST(request: NextRequest) {
       user,
     });
 
+    const forwardedProto = request.headers.get("x-forwarded-proto");
+    const isHttps =
+      forwardedProto?.includes("https") ||
+      request.nextUrl.protocol === "https:";
+
     res.cookies.set(SESSION_COOKIE_NAME, session.token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       expires: new Date(session.expiresAt),
     });

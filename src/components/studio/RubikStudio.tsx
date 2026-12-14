@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Film,
   Camera,
+  FolderOpen,
   Plug,
   LogOut,
   User,
@@ -21,6 +22,7 @@ import {
 import { playMoveSound } from "@/lib/rubik/sound";
 import { RubikStage, formatStackmatTime } from "@/components/cube";
 import type { AuthenticatedUser } from "./LoginScreen";
+import { ExportsModal } from "./ExportsModal";
 import { McpConnectModal } from "./McpConnectModal";
 import {
   CAMERA_ANGLE_LABELS,
@@ -74,6 +76,7 @@ export interface RubikStudioProps {
 
 export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false);
+  const [exportsModalOpen, setExportsModalOpen] = useState<boolean>(false);
   const [presetId, setPresetId] = useState<string>("shorts_speedsolve");
   const [mode, setMode] = useState<"phases" | "single" | "idle">("phases");
   const [setupMoves, setSetupMoves] = useState<string>(DEFAULT_SETUP);
@@ -437,6 +440,15 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
               <span className="text-slate-600">•</span>
               <span className="uppercase">{activeConfig.format}</span>
             </div>
+
+            <button
+              onClick={() => setExportsModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition cursor-pointer"
+              title="Xem các file video, ảnh, JSON đã xuất"
+            >
+              <FolderOpen className="w-4 h-4 text-indigo-300" />
+              File đã xuất
+            </button>
 
             <button
               onClick={() => setMcpModalOpen(true)}
@@ -1299,6 +1311,11 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
           </div>
         </section>
       </main>
+
+      <ExportsModal
+        open={exportsModalOpen}
+        onClose={() => setExportsModalOpen(false)}
+      />
 
       <McpConnectModal
         open={mcpModalOpen}

@@ -77,3 +77,37 @@ export async function GET(
     },
   });
 }
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ filename: string }> }
+) {
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!getSessionUser(sessionToken)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { filename } = await context.params;
+  const safeName = path.basename(filename);
+  if (
+    !safeName ||
+    safeName !== filename ||
+    safeName.includes("..") ||
+    safeName === ".gitkeep"
+  ) {
+    return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
+  }
+
+  const outputsDir = path.resolve(process.cwd(), "outputs");
+  const fullPath = path.resolve(outputsDir, safeName);
+  if (!fullPath.startsWith(outputsDir + path.sep)) {
+    return NextResponse.json({ error: "Forbidden path" }, { status: 403 });
+  }
+
+  if (!fs.existsSync(fullPath)) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+
+  fs.unlinkSync(fullPath);
+  return NextResponse.json({ ok: true, deleted: safeName });
+}
