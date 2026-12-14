@@ -10,6 +10,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      - TZ=Asia/Ho_Chi_Minh
       # Đổi thành domain thật của bạn sau reverse proxy để link tải trả về cho MCP dùng đúng domain
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://rubik-mcp:3000}
       - RUBIK_APP_URL=http://127.0.0.1:3000

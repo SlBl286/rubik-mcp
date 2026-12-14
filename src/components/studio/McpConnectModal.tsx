@@ -25,6 +25,11 @@ interface McpInfoPayload {
   apiKey: string;
   mcpConfigJson: Record<string, unknown>;
   tools: Array<{ name: string; description: string }>;
+  cleanup?: {
+    schedule: string;
+    lastCleanupAt: string | null;
+    lastCleanupCount: number;
+  };
   history: Array<{
     id: number;
     kind: "video" | "image";
@@ -54,6 +59,7 @@ export const McpConnectModal: React.FC<McpConnectModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
 
   const loadInfo = async () => {
     setLoading(true);
@@ -98,6 +104,22 @@ export const McpConnectModal: React.FC<McpConnectModalProps> = ({
       }
     } finally {
       setRotating(false);
+    }
+  };
+
+  const handleCleanupNow = async () => {
+    setCleaning(true);
+    try {
+      const res = await fetch("/api/mcp-info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cleanup_outputs" }),
+      });
+      if (res.ok) {
+        setInfo(await res.json());
+      }
+    } finally {
+      setCleaning(false);
     }
   };
 
@@ -278,17 +300,41 @@ export const McpConnectModal: React.FC<McpConnectModalProps> = ({
 
               {/* 4. Render History from SQLite */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-indigo-400" />
-                    3. Lịch sử Render gần đây ({info.history.length})
-                  </h3>
-                  <button
-                    onClick={loadInfo}
-                    className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
-                  >
-                    Làm mới
-                  </button>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-indigo-400" />
+                      3. Lịch sử Render gần đây ({info.history.length})
+                    </h3>
+                    {info.cleanup && (
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Tự động dọn thư mục export lúc{" "}
+                        <span className="text-slate-300 font-medium">
+                          {info.cleanup.schedule}
+                        </span>
+                        {info.cleanup.lastCleanupAt
+                          ? ` • Lần gần nhất: ${new Date(
+                              info.cleanup.lastCleanupAt
+                            ).toLocaleString()} (${info.cleanup.lastCleanupCount} file)`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleCleanupNow}
+                      disabled={cleaning}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 cursor-pointer disabled:opacity-50"
+                    >
+                      {cleaning ? "Đang dọn..." : "Dọn ngay"}
+                    </button>
+                    <button
+                      onClick={loadInfo}
+                      className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Làm mới
+                    </button>
+                  </div>
                 </div>
 
                 {info.history.length === 0 ? (

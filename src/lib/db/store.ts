@@ -145,6 +145,11 @@ export function recordRenderHistory(entry: {
   }
 }
 
+export function clearRenderHistory(): void {
+  const db = getDb();
+  db.prepare("DELETE FROM render_history").run();
+}
+
 export function listRenderHistory(limit = 20): RenderHistoryItem[] {
   const db = getDb();
   const rows = db

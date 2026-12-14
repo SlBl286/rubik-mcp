@@ -8,6 +8,10 @@ import {
   listRenderHistory,
   rotateMcpApiKey,
 } from "@/lib/db";
+import {
+  cleanupOutputsDirectory,
+  getCleanupStatus,
+} from "@/lib/render/cleanup";
 import { buildOutputDownloadUrl } from "@/lib/render/downloadUrl";
 
 export const runtime = "nodejs";
@@ -78,6 +82,7 @@ function buildMcpPayload(origin?: string) {
     apiKey,
     mcpConfigJson,
     tools: MCP_TOOLS,
+    cleanup: getCleanupStatus(),
     history,
   };
 }
@@ -101,6 +106,8 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { action?: string };
   if (body.action === "rotate_key") {
     rotateMcpApiKey();
+  } else if (body.action === "cleanup_outputs") {
+    cleanupOutputsDirectory();
   }
 
   return NextResponse.json(buildMcpPayload(request.nextUrl.origin));
