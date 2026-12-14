@@ -17,6 +17,7 @@ import {
 interface McpInfoPayload {
   serverName: string;
   transport: string;
+  mcpEndpointUrl: string;
   command: string;
   cwd: string;
   serverScript: string;
@@ -161,11 +162,11 @@ export const McpConnectModal: React.FC<McpConnectModalProps> = ({
             </div>
           ) : info ? (
             <>
-              {/* 1. mcp_config.json */}
+              {/* 1. mcp_config.json (Streamable HTTP) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    1. Cấu hình mcp_config.json (Stdio)
+                    1. Cấu hình mcp_config.json (Streamable HTTP)
                   </h3>
                   <button
                     onClick={() => copyText("config", configString)}
@@ -191,17 +192,17 @@ export const McpConnectModal: React.FC<McpConnectModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                   <div className="text-slate-400 font-medium">
-                    Lệnh chạy trực tiếp (stdio)
+                    MCP HTTP Endpoint (Streamable HTTP)
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-slate-200 break-all">
-                      bun run mcp
+                    <code className="font-mono text-emerald-300 break-all">
+                      {info.mcpEndpointUrl}
                     </code>
                     <button
-                      onClick={() => copyText("cmd", "bun run mcp")}
+                      onClick={() => copyText("endpoint", info.mcpEndpointUrl)}
                       className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0 cursor-pointer"
                     >
-                      {copiedKey === "cmd" ? (
+                      {copiedKey === "endpoint" ? (
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
                       ) : (
                         <Copy className="w-3.5 h-3.5" />

@@ -55,13 +55,20 @@ function buildMcpPayload(origin?: string) {
   const outputsDir = path.resolve(process.cwd(), "outputs").replace(/\\/g, "/");
   const dbPath = getDbPath().replace(/\\/g, "/");
   const apiKey = getSetting("mcp_api_key") ?? "";
+  const publicBase = (
+    process.env.PUBLIC_BASE_URL ||
+    origin ||
+    "http://127.0.0.1:3000"
+  ).replace(/\/$/, "");
+  const mcpEndpointUrl = `${publicBase}/api/mcp`;
 
   const mcpConfigJson = {
     mcpServers: {
       "rubik-mcp": {
-        command: "bun",
-        args: ["run", serverScript],
-        cwd,
+        serverUrl: mcpEndpointUrl,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
       },
     },
   };
@@ -76,7 +83,8 @@ function buildMcpPayload(origin?: string) {
 
   return {
     serverName: "rubik-mcp",
-    transport: "stdio",
+    transport: "streamable-http",
+    mcpEndpointUrl,
     command: `bun run ${serverScript}`,
     cwd,
     serverScript,
