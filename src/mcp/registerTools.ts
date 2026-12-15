@@ -30,6 +30,16 @@ const cameraAngleSchema = z.enum([
   "front",
 ]);
 
+const spotlightSchema = z.enum([
+  "none",
+  "auto",
+  "cross",
+  "f2l",
+  "f2l-fr",
+  "oll",
+  "pll",
+]);
+
 export interface RubikMcpServerOptions {
   /** Internal Next.js URL used by Playwright (e.g. http://127.0.0.1:3000). */
   baseUrl?: string;
@@ -212,6 +222,11 @@ export function createRubikMcpServer(
               cameraAngle: cameraAngleSchema
                 .optional()
                 .describe("Optional camera angle override for this phase."),
+              spotlight: spotlightSchema
+                .optional()
+                .describe(
+                  'Optional CFOP spotlight mask for this phase ("none", "auto", "cross", "f2l", "f2l-fr", "oll", "pll").'
+                ),
             })
           )
           .optional()
@@ -252,6 +267,11 @@ export function createRubikMcpServer(
         height: z.number().int().min(320).max(3840).optional(),
         zoom: z.number().min(0.4).max(2.5).optional(),
         cameraAngle: cameraAngleSchema.optional(),
+        spotlight: spotlightSchema
+          .optional()
+          .describe(
+            'CFOP sticker spotlight mask (6 centers always lit): "none", "auto", "cross", "f2l", "f2l-fr", "oll", "pll".'
+          ),
         cameraCuts: z
           .array(
             z.object({
@@ -325,6 +345,7 @@ export function createRubikMcpServer(
               label: z.string(),
               moves: z.string(),
               cameraAngle: cameraAngleSchema.optional(),
+              spotlight: spotlightSchema.optional(),
             })
           )
           .optional(),
@@ -343,6 +364,11 @@ export function createRubikMcpServer(
         height: z.number().int().min(320).max(3840).optional(),
         zoom: z.number().min(0.4).max(2.5).optional(),
         cameraAngle: cameraAngleSchema.optional(),
+        spotlight: spotlightSchema
+          .optional()
+          .describe(
+            'CFOP sticker spotlight mask (6 centers always lit): "none", "auto", "cross", "f2l", "f2l-fr", "oll", "pll".'
+          ),
         cameraCuts: z
           .array(
             z.object({
@@ -439,6 +465,7 @@ export function createRubikMcpServer(
               label: z.string(),
               moves: z.string(),
               cameraAngle: cameraAngleSchema.optional(),
+              spotlight: spotlightSchema.optional(),
             })
           )
           .optional(),
@@ -451,6 +478,11 @@ export function createRubikMcpServer(
         height: z.number().int().min(320).max(3840).optional(),
         zoom: z.number().min(0.4).max(2.5).optional(),
         cameraAngle: cameraAngleSchema.optional(),
+        spotlight: spotlightSchema
+          .optional()
+          .describe(
+            'CFOP sticker spotlight mask (6 centers always lit): "none", "auto", "cross", "f2l", "f2l-fr", "oll", "pll".'
+          ),
         cameraCuts: z
           .array(
             z.object({

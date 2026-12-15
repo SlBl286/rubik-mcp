@@ -10,6 +10,7 @@ import {
   getCubeFaces,
   isCubeIdentity,
   isCubeSolved,
+  isStickerLit,
   parseMoves,
   resolveRenderConfig,
   tryParseMoves,
@@ -237,5 +238,48 @@ describe("Timeline Planner", () => {
     expect(json.phases.find((p) => p.label === "OLL")?.cameraAngle).toBe(
       "top-down"
     );
+  });
+
+  test("CFOP spotlight masks pieces accurately while keeping all 6 centers lit", () => {
+    const solved = createSolvedCubeState();
+    const uCenter = solved.cubies.find((c) => c.id === "0,1,0")!;
+    const whiteEdge = solved.cubies.find((c) => c.id === "0,-1,1")!;
+    const whiteCorner = solved.cubies.find((c) => c.id === "1,-1,1")!;
+    const topEdge = solved.cubies.find((c) => c.id === "0,1,1")!;
+
+    // Cross: centers + 4 white edges lit; corners & top layer dimmed
+    expect(isStickerLit(uCenter, "U", "cross")).toBe(true);
+    expect(isStickerLit(whiteEdge, "D", "cross")).toBe(true);
+    expect(isStickerLit(whiteEdge, "F", "cross")).toBe(true);
+    expect(isStickerLit(whiteCorner, "D", "cross")).toBe(false);
+    expect(isStickerLit(topEdge, "U", "cross")).toBe(false);
+
+    // F2L: bottom 2 layers lit, top layer dimmed
+    expect(isStickerLit(whiteCorner, "F", "f2l")).toBe(true);
+    expect(isStickerLit(topEdge, "U", "f2l")).toBe(false);
+
+    // OLL: F2L lit; on top layer ONLY U (Yellow) sticker is lit, side stickers dimmed
+    expect(isStickerLit(topEdge, "U", "oll")).toBe(true);
+    expect(isStickerLit(topEdge, "F", "oll")).toBe(false);
+
+    // Auto spotlight resolves per phase label
+    const plan = buildTimelinePlan({
+      spotlight: "auto",
+      inspectionMs: 0,
+      turnDurationMs: 100,
+      pauseBetweenMovesMs: 0,
+      pauseBetweenPhasesMs: 0,
+      doneHoldMs: 100,
+      phases: [
+        { label: "WHITE CROSS", moves: "R" },
+        { label: "F2L", moves: "U" },
+        { label: "OLL (SUNE)", moves: "R'" },
+        { label: "PLL", moves: "U'" },
+      ],
+    });
+    expect(evaluateTimeline(plan, 50).spotlight).toBe("cross");
+    expect(evaluateTimeline(plan, 150).spotlight).toBe("f2l");
+    expect(evaluateTimeline(plan, 250).spotlight).toBe("oll");
+    expect(evaluateTimeline(plan, 350).spotlight).toBe("none");
   });
 });

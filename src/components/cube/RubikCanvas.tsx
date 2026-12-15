@@ -6,8 +6,10 @@ import {
   FACE_HEX_COLORS,
   getCameraDirection,
   isCubieAffectedByMove,
+  isStickerLit,
   mat3ToQuat,
   type CameraAngle,
+  type CubieState,
   type FaceKey,
   type TimelineFrameState,
   type Vec3,
@@ -117,6 +119,13 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     camera: THREE.PerspectiveCamera;
     cubeRoot: THREE.Group;
     cubieGroups: Map<string, THREE.Group>;
+    dimMaterial: THREE.MeshStandardMaterial;
+    stickerEntries: Array<{
+      mesh: THREE.Mesh;
+      cubie: CubieState;
+      localFace: FaceKey;
+      litMaterial: THREE.MeshStandardMaterial;
+    }>;
   } | null>(null);
 
   // Initialize Three.js scene once
@@ -182,6 +191,11 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
 
     const stickerGeometry = createRoundedStickerGeometry(0.895, 0.085);
     const centerStickerGeometry = createRoundedStickerGeometry(0.895, 0.3);
+    const dimMaterial = new THREE.MeshStandardMaterial({
+      color: 0x363e4d,
+      roughness: 0.62,
+      metalness: 0.05,
+    });
     const stickerMaterials = new Map<string, THREE.MeshStandardMaterial>();
     for (const [key, hex] of Object.entries(FACE_HEX_COLORS)) {
       stickerMaterials.set(
@@ -198,6 +212,12 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     scene.add(cubeRoot);
 
     const cubieGroups = new Map<string, THREE.Group>();
+    const stickerEntries: Array<{
+      mesh: THREE.Mesh;
+      cubie: CubieState;
+      localFace: FaceKey;
+      litMaterial: THREE.MeshStandardMaterial;
+    }> = [];
 
     for (const cubie of frameState.baseState.cubies) {
       const group = new THREE.Group();
@@ -222,13 +242,27 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
         stickerMesh.position.set(...offset.pos);
         stickerMesh.rotation.set(...offset.rot);
         group.add(stickerMesh);
+        stickerEntries.push({
+          mesh: stickerMesh,
+          cubie,
+          localFace: faceKey,
+          litMaterial: mat,
+        });
       }
 
       cubeRoot.add(group);
       cubieGroups.set(cubie.id, group);
     }
 
-    sceneRef.current = { renderer, scene, camera, cubeRoot, cubieGroups };
+    sceneRef.current = {
+      renderer,
+      scene,
+      camera,
+      cubeRoot,
+      cubieGroups,
+      dimMaterial,
+      stickerEntries,
+    };
     onReady?.();
 
     return () => {
@@ -237,6 +271,7 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       bodyMaterial.dispose();
       stickerGeometry.dispose();
       centerStickerGeometry.dispose();
+      dimMaterial.dispose();
       for (const mat of stickerMaterials.values()) {
         mat.dispose();
       }
@@ -271,7 +306,22 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     const ctx = sceneRef.current;
     if (!ctx) return;
 
-    const { renderer, scene, camera, cubeRoot, cubieGroups } = ctx;
+    const {
+      renderer,
+      scene,
+      camera,
+      cubeRoot,
+      cubieGroups,
+      dimMaterial,
+      stickerEntries,
+    } = ctx;
+
+    // -1. Apply CFOP spotlight sticker mask deterministically
+    const activeSpotlight = frameState.spotlight ?? "none";
+    for (const entry of stickerEntries) {
+      const lit = isStickerLit(entry.cubie, entry.localFace, activeSpotlight);
+      entry.mesh.material = lit ? entry.litMaterial : dimMaterial;
+    }
 
     // 0. Apply per-frame / per-phase interpolated camera direction
     configureCamera(

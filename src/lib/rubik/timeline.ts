@@ -1,5 +1,6 @@
 import { getCameraDirection, slerpCameraDirection } from "./camera";
 import { parseMoves } from "./parser";
+import { resolveSpotlightForPhase, type ResolvedSpotlight } from "./spotlight";
 import { applyMove, applyMoves, createSolvedCubeState } from "./state";
 import type {
   CameraAngle,
@@ -9,6 +10,7 @@ import type {
   ParsedMove,
   PhaseInput,
   PlannedPhase,
+  SpotlightMode,
   TimelineConfig,
   TimelineFrameState,
   TimelinePlan,
@@ -34,6 +36,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
   const easing: EasingType = config.easing ?? "cubic-out";
   const defaultCameraAngle: CameraAngle =
     config.cameraAngle ?? "front-top-right";
+  const defaultSpotlight: SpotlightMode = config.spotlight ?? "none";
   const cameraTransitionMs = Math.max(0, config.cameraTransitionMs ?? 320);
   const cameraCuts: CameraCut[] = [...(config.cameraCuts ?? [])]
     .filter((c) => Number.isFinite(c.startMs) && c.startMs >= 0)
@@ -63,13 +66,22 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
   const parsedSolvePhases: Array<{
     label: string;
     cameraAngle: CameraAngle;
+    spotlight: ResolvedSpotlight;
     moves: ParsedMove[];
   }> = solvePhaseInputs
-    .map((p) => ({
-      label: p.label.trim() || "SOLVE",
-      cameraAngle: p.cameraAngle ?? defaultCameraAngle,
-      moves: parseMoves(p.moves),
-    }))
+    .map((p) => {
+      const label = p.label.trim() || "SOLVE";
+      return {
+        label,
+        cameraAngle: p.cameraAngle ?? defaultCameraAngle,
+        spotlight: resolveSpotlightForPhase(
+          p.spotlight ?? defaultSpotlight,
+          label,
+          "SOLVE"
+        ),
+        moves: parseMoves(p.moves),
+      };
+    })
     .filter((p) => p.moves.length > 0);
 
   const totalSolveMoves = parsedSolvePhases.reduce(
@@ -96,12 +108,18 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
   ) {
     const dur = Math.max(200, config.idleDurationMs);
     const label = config.idleLabel?.trim() || "IDLE";
+    const idleSpotlight = resolveSpotlightForPhase(
+      defaultSpotlight,
+      label,
+      "IDLE"
+    );
     segments.push({
       kind: "idle",
       phaseKind: "IDLE",
       phaseLabel: label,
       phaseIndex: 0,
       cameraAngle: defaultCameraAngle,
+      spotlight: idleSpotlight,
       startMs: 0,
       endMs: dur,
       stateBefore: currentState,
@@ -115,6 +133,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label,
       kind: "IDLE",
       cameraAngle: defaultCameraAngle,
+      spotlight: idleSpotlight,
       moves: [],
       startMs: 0,
       endMs: dur,
@@ -143,6 +162,11 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     const scrambleStartMs = cursorMs;
     const phaseMoveStrings = setupParsed.map((m) => m.normalized);
     const scramblePhaseIndex = phases.length;
+    const scrambleSpotlight = resolveSpotlightForPhase(
+      defaultSpotlight,
+      "SCRAMBLE",
+      "SCRAMBLE"
+    );
 
     for (let i = 0; i < setupParsed.length; i++) {
       const move = setupParsed[i];
@@ -157,6 +181,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: "SCRAMBLE",
         phaseIndex: scramblePhaseIndex,
         cameraAngle: defaultCameraAngle,
+        spotlight: scrambleSpotlight,
         startMs: cursorMs,
         endMs: cursorMs + dur,
         stateBefore: currentState,
@@ -179,6 +204,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
           phaseLabel: "SCRAMBLE",
           phaseIndex: scramblePhaseIndex,
           cameraAngle: defaultCameraAngle,
+          spotlight: scrambleSpotlight,
           startMs: cursorMs,
           endMs: cursorMs + scramblePause,
           stateBefore: currentState,
@@ -196,6 +222,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "SCRAMBLE",
       kind: "SCRAMBLE",
       cameraAngle: defaultCameraAngle,
+      spotlight: scrambleSpotlight,
       moves: setupParsed,
       startMs: scrambleStartMs,
       endMs: cursorMs,
@@ -210,12 +237,17 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       parsedSolvePhases.length > 0
         ? parsedSolvePhases[0].cameraAngle
         : defaultCameraAngle;
+    const inspSpotlight =
+      parsedSolvePhases.length > 0
+        ? parsedSolvePhases[0].spotlight
+        : resolveSpotlightForPhase(defaultSpotlight, "INSPECTION", "INSPECTION");
     segments.push({
       kind: "inspection",
       phaseKind: "INSPECTION",
       phaseLabel: "INSPECTION",
       phaseIndex: inspPhaseIndex,
       cameraAngle: inspAngle,
+      spotlight: inspSpotlight,
       startMs: cursorMs,
       endMs: cursorMs + inspectionMs,
       stateBefore: currentState,
@@ -233,6 +265,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "INSPECTION",
       kind: "INSPECTION",
       cameraAngle: inspAngle,
+      spotlight: inspSpotlight,
       moves: [],
       startMs: inspStart,
       endMs: cursorMs,
@@ -263,6 +296,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: phase.label,
         phaseIndex,
         cameraAngle: phase.cameraAngle,
+        spotlight: phase.spotlight,
         startMs: cursorMs,
         endMs: cursorMs + moveDur,
         stateBefore: currentState,
@@ -284,6 +318,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
           phaseLabel: phase.label,
           phaseIndex,
           cameraAngle: phase.cameraAngle,
+          spotlight: phase.spotlight,
           startMs: cursorMs,
           endMs: cursorMs + pauseBetweenMovesMs,
           stateBefore: currentState,
@@ -301,6 +336,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: phase.label,
       kind: "SOLVE",
       cameraAngle: phase.cameraAngle,
+      spotlight: phase.spotlight,
       moves: phase.moves,
       startMs: phaseStartMs,
       endMs: cursorMs,
@@ -314,6 +350,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: phase.label,
         phaseIndex,
         cameraAngle: nextPhase.cameraAngle,
+        spotlight: phase.spotlight,
         startMs: cursorMs,
         endMs: cursorMs + pauseBetweenPhasesMs,
         stateBefore: currentState,
@@ -334,12 +371,19 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     const hold = Math.max(doneHoldMs, segments.length === 0 ? 1000 : 0);
     const doneStart = cursorMs;
     const donePhaseIndex = phases.length;
+    const doneSpotlight =
+      defaultSpotlight === "auto"
+        ? "none"
+        : parsedSolvePhases.length > 0
+          ? parsedSolvePhases[parsedSolvePhases.length - 1].spotlight
+          : resolveSpotlightForPhase(defaultSpotlight, "DONE", "DONE");
     segments.push({
       kind: "done",
       phaseKind: "DONE",
       phaseLabel: "DONE",
       phaseIndex: donePhaseIndex,
       cameraAngle: defaultCameraAngle,
+      spotlight: doneSpotlight,
       startMs: cursorMs,
       endMs: cursorMs + hold,
       stateBefore: currentState,
@@ -354,6 +398,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "DONE",
       kind: "DONE",
       cameraAngle: defaultCameraAngle,
+      spotlight: doneSpotlight,
       moves: [],
       startMs: doneStart,
       endMs: cursorMs,
@@ -520,6 +565,7 @@ export function evaluateTimeline(
       phaseProgress,
       cameraAngle,
       cameraDir,
+      spotlight: seg.spotlight,
       timerMs,
       timerRunning,
       stepIndex: seg.stepIndex,
@@ -544,6 +590,7 @@ export function evaluateTimeline(
     phaseProgress,
     cameraAngle,
     cameraDir,
+    spotlight: seg.spotlight,
     timerMs,
     timerRunning,
     stepIndex: seg.stepIndex,

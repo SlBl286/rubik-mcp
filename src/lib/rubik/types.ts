@@ -90,10 +90,20 @@ export type CameraAngle =
   | "back"
   | "front";
 
+export type SpotlightMode =
+  | "none"
+  | "auto"
+  | "cross"
+  | "f2l"
+  | "f2l-fr"
+  | "oll"
+  | "pll";
+
 export interface PhaseInput {
   label: string;
   moves: string;
   cameraAngle?: CameraAngle;
+  spotlight?: SpotlightMode;
 }
 
 export interface CameraCut {
@@ -122,6 +132,7 @@ export interface TimelineConfig {
   cameraAngle?: CameraAngle;
   cameraCuts?: CameraCut[];
   cameraTransitionMs?: number;
+  spotlight?: SpotlightMode;
   inspectionMs?: number;
   turnDurationMs?: number;
   pauseBetweenMovesMs?: number;
@@ -136,6 +147,7 @@ export interface PlannedPhase {
   label: string;
   kind: PhaseKind;
   cameraAngle: CameraAngle;
+  spotlight: "none" | "cross" | "f2l" | "f2l-fr" | "oll";
   moves: ParsedMove[];
   startMs: number;
   endMs: number;
@@ -147,6 +159,7 @@ export interface TimelineSegment {
   phaseLabel: string;
   phaseIndex: number;
   cameraAngle: CameraAngle;
+  spotlight: "none" | "cross" | "f2l" | "f2l-fr" | "oll";
   startMs: number;
   endMs: number;
   stateBefore: CubeState;
@@ -192,6 +205,8 @@ export interface TimelineFrameState {
   /** Resolved camera angle & normalized direction vector for this frame. */
   cameraAngle: CameraAngle;
   cameraDir: Vec3;
+  /** Resolved CFOP spotlight mask for this frame. */
+  spotlight: "none" | "cross" | "f2l" | "f2l-fr" | "oll";
   timerMs: number;
   timerRunning: boolean;
   stepIndex: number;
@@ -246,6 +261,7 @@ export interface RenderJobConfig {
   cameraAngle: CameraAngle;
   cameraCuts?: CameraCut[];
   cameraTransitionMs: number;
+  spotlight: SpotlightMode;
   idleMotion: boolean;
   showcaseOnDone: boolean;
   /** Subtle mechanical recoil/shake on the cube during each turn. */

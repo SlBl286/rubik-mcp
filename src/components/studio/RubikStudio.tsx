@@ -27,6 +27,7 @@ import { McpConnectModal } from "./McpConnectModal";
 import {
   CAMERA_ANGLE_LABELS,
   RUBIK_PRESETS,
+  SPOTLIGHT_LABELS,
   buildTimelinePlan,
   evaluateTimeline,
   getPresetById,
@@ -38,10 +39,16 @@ import {
   type EasingType,
   type PhaseInput,
   type RenderJobConfig,
+  type SpotlightMode,
 } from "@/lib/rubik";
 
 const CAMERA_ANGLE_OPTIONS = Object.entries(CAMERA_ANGLE_LABELS) as [
   CameraAngle,
+  string,
+][];
+
+const SPOTLIGHT_OPTIONS = Object.entries(SPOTLIGHT_LABELS) as [
+  SpotlightMode,
   string,
 ][];
 
@@ -93,6 +100,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [cameraAngle, setCameraAngle] =
     useState<CameraAngle>("front-top-right");
+  const [spotlight, setSpotlight] = useState<SpotlightMode>("none");
   const [cameraCuts, setCameraCuts] = useState<CameraCut[]>([]);
   const [cameraTransitionMs, setCameraTransitionMs] = useState<number>(320);
   const [idleMotion, setIdleMotion] = useState<boolean>(true);
@@ -208,6 +216,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
         height,
         zoom,
         cameraAngle,
+        spotlight,
         cameraCuts: cameraCuts.length > 0 ? cameraCuts : undefined,
         cameraTransitionMs,
         idleMotion,
@@ -243,6 +252,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
       height,
       zoom,
       cameraAngle,
+      spotlight,
       cameraCuts,
       cameraTransitionMs,
       idleMotion,
@@ -672,7 +682,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
                         setPhases(copy);
                       }}
                       placeholder="R U R' U'"
-                      className="col-span-5 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+                      className="col-span-4 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
                     />
                     <select
                       value={phase.cameraAngle ?? ""}
@@ -687,10 +697,32 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
                         setPhases(copy);
                       }}
                       title="Camera angle for this phase"
-                      className="col-span-3 px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300"
+                      className="col-span-2 px-1.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300"
                     >
-                      <option value="">Default Angle</option>
+                      <option value="">Default Cam</option>
                       {CAMERA_ANGLE_OPTIONS.map(([val, label]) => (
+                        <option key={val} value={val}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={phase.spotlight ?? ""}
+                      onChange={(e) => {
+                        const copy = [...phases];
+                        copy[idx] = {
+                          ...copy[idx],
+                          spotlight: e.target.value
+                            ? (e.target.value as SpotlightMode)
+                            : undefined,
+                        };
+                        setPhases(copy);
+                      }}
+                      title="Spotlight mask for this phase"
+                      className="col-span-2 px-1.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-amber-200"
+                    >
+                      <option value="">Global Mask</option>
+                      {SPOTLIGHT_OPTIONS.map(([val, label]) => (
                         <option key={val} value={val}>
                           {label}
                         </option>
@@ -875,8 +907,8 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
               </label>
             </div>
 
-            {/* Camera Angle & Cube Zoom */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1 items-end">
+            {/* Camera Angle, Spotlight Mask & Cube Zoom */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1 items-end">
               <label className="space-y-1">
                 <span className="text-slate-400">Camera Angle</span>
                 <select
@@ -897,6 +929,23 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
                   <option value="bottom-up">Bottom-Up (Dưới lên)</option>
                   <option value="back">Back View (Phía sau)</option>
                   <option value="front">Front Straight (Chính diện)</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">Spotlight / Mask</span>
+                <select
+                  value={spotlight}
+                  onChange={(e) =>
+                    setSpotlight(e.target.value as SpotlightMode)
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-100"
+                >
+                  {SPOTLIGHT_OPTIONS.map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
 

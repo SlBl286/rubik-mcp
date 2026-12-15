@@ -76,6 +76,7 @@ Deterministically renders a 3D Rubik's Cube video (`.mp4` or transparent `.webm`
   - `format?` (`"mp4" | "webm"`, default `"mp4"`; automatically `"webm"` if `transparentBackground: true`)
   - `transparentBackground?` (`boolean`, default `false`)
   - `zoom?` (`number`, `0.4–2.5`, default `1.0`)
+  - `spotlight?`: CFOP piece masking (all 6 centers stay lit): `"none"` (full color) | `"auto"` (auto-infer from phase label: Cross/F2L/OLL/PLL) | `"cross"` (centers + 4 white cross edges) | `"f2l"` (centers + first 2 layers) | `"f2l-fr"` (cross + FR pair) | `"oll"` (F2L + yellow top stickers only) | `"pll"` (full color). Also supported per phase via `phases[].spotlight`.
   - `cameraAngle?`: `"front-top-right"` (default) | `"front-top-left"` | `"front-bottom-right"` | `"top-down"` | `"bottom-up"` | `"back"` | `"front"`
   - `cameraCuts?` (`Array<{ startMs: number; cameraAngle: CameraAngle; transitionMs?: number }>`): Change camera angle at any timestamp (`transitionMs: 0` for hard cut, default `320` for smooth spherical glide).
   - `cameraTransitionMs?` (`number`, default `320`)

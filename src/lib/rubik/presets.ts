@@ -112,6 +112,7 @@ export function resolveRenderConfig(
     cameraAngle: partial.cameraAngle ?? "front-top-right",
     cameraCuts: partial.cameraCuts,
     cameraTransitionMs: Math.max(0, partial.cameraTransitionMs ?? 320),
+    spotlight: partial.spotlight ?? "none",
     idleMotion: partial.idleMotion ?? true,
     showcaseOnDone: partial.showcaseOnDone ?? true,
     turnShake: partial.turnShake ?? true,
