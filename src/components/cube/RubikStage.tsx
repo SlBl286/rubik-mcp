@@ -3,6 +3,7 @@
 import React from "react";
 import type {
   CameraAngle,
+  CubeStyleConfig,
   RenderOverlayOptions,
   TimelineFrameState,
 } from "@/lib/rubik";
@@ -15,6 +16,11 @@ export interface RubikStageProps {
   height: number;
   zoom?: number;
   cameraAngle?: CameraAngle;
+  dimOpacity?: number;
+  highlightLayer?: boolean;
+  turnArrow?: boolean;
+  cubeStyle?: CubeStyleConfig;
+  backgroundColor?: string;
   idleMotion?: boolean;
   showcaseOnDone?: boolean;
   turnShake?: boolean;
@@ -28,12 +34,24 @@ export const RubikStage: React.FC<RubikStageProps> = ({
   height,
   zoom = 1,
   cameraAngle = "front-top-right",
+  dimOpacity,
+  highlightLayer = false,
+  turnArrow = false,
+  cubeStyle,
+  backgroundColor,
   idleMotion = true,
   showcaseOnDone = true,
   turnShake = true,
   overlays,
   onCanvasReady,
 }) => {
+  const customBg = backgroundColor ?? cubeStyle?.backgroundColor;
+  const stageBackground = overlays.transparentBackground
+    ? "transparent"
+    : customBg
+      ? customBg
+      : "radial-gradient(circle at 50% 44%, #172038 0%, #0a0f1d 55%, #040710 100%)";
+
   return (
     <div
       style={{
@@ -41,12 +59,10 @@ export const RubikStage: React.FC<RubikStageProps> = ({
         width: `${width}px`,
         height: `${height}px`,
         overflow: "hidden",
-        background: overlays.transparentBackground
-          ? "transparent"
-          : "radial-gradient(circle at 50% 44%, #172038 0%, #0a0f1d 55%, #040710 100%)",
+        background: stageBackground,
       }}
     >
-      {!overlays.transparentBackground && (
+      {!overlays.transparentBackground && !customBg && (
         <div
           style={{
             position: "absolute",
@@ -64,6 +80,10 @@ export const RubikStage: React.FC<RubikStageProps> = ({
         height={height}
         zoom={zoom}
         cameraAngle={cameraAngle}
+        dimOpacity={dimOpacity}
+        highlightLayer={highlightLayer}
+        turnArrow={turnArrow}
+        cubeStyle={cubeStyle}
         idleMotion={idleMotion}
         showcaseOnDone={showcaseOnDone}
         turnShake={turnShake}

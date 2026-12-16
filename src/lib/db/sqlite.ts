@@ -105,6 +105,22 @@ function initializeSchema(db: SqliteDatabase): void {
       config_json TEXT,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS render_jobs (
+      id TEXT PRIMARY KEY,
+      status TEXT NOT NULL,
+      progress REAL NOT NULL DEFAULT 0,
+      current_frame INTEGER NOT NULL DEFAULT 0,
+      total_frames INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL,
+      config_json TEXT,
+      result_json TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      started_at TEXT,
+      completed_at TEXT
+    );
   `);
 
   // Seed default account qy286 | 22021987 if not present

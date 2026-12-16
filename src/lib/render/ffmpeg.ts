@@ -38,6 +38,10 @@ export interface FfmpegPipeOptions {
   format: "mp4" | "webm";
   transparentBackground: boolean;
   outputPath: string;
+  draft?: boolean;
+  crf?: number;
+  bitrate?: string;
+  keyframeIntervalMs?: number;
 }
 
 export interface FfmpegPipeEncoder {
@@ -63,38 +67,65 @@ export function createFfmpegPipeEncoder(
     "-",
   ];
 
+  const gopFrames =
+    typeof options.keyframeIntervalMs === "number" &&
+    options.keyframeIntervalMs > 0
+      ? Math.max(1, Math.round((options.keyframeIntervalMs / 1000) * options.fps))
+      : undefined;
+
   if (options.format === "webm") {
+    const crf =
+      typeof options.crf === "number"
+        ? Math.max(0, Math.min(63, Math.round(options.crf)))
+        : options.draft
+          ? 34
+          : 24;
     args.push(
       "-c:v",
       "libvpx-vp9",
       "-pix_fmt",
       options.transparentBackground ? "yuva420p" : "yuv420p",
       "-b:v",
-      "0",
+      options.bitrate?.trim() || "0",
       "-crf",
-      "24",
+      String(crf),
       "-deadline",
       "realtime",
       "-cpu-used",
-      "4",
+      options.draft ? "8" : "4",
+      "-row-mt",
+      "1",
       "-auto-alt-ref",
-      "0",
-      options.outputPath
+      "0"
     );
+    if (gopFrames) {
+      args.push("-g", String(gopFrames));
+    }
+    args.push(options.outputPath);
   } else {
+    const crf =
+      typeof options.crf === "number"
+        ? Math.max(0, Math.min(51, Math.round(options.crf)))
+        : options.draft
+          ? 28
+          : 18;
     args.push(
       "-c:v",
       "libx264",
       "-pix_fmt",
       "yuv420p",
       "-preset",
-      "veryfast",
-      "-crf",
-      "18",
-      "-movflags",
-      "+faststart",
-      options.outputPath
+      options.draft ? "ultrafast" : "veryfast"
     );
+    if (options.bitrate?.trim()) {
+      args.push("-b:v", options.bitrate.trim());
+    } else {
+      args.push("-crf", String(crf));
+    }
+    if (gopFrames) {
+      args.push("-g", String(gopFrames), "-keyint_min", String(gopFrames));
+    }
+    args.push("-movflags", "+faststart", options.outputPath);
   }
 
   const proc = spawn("ffmpeg", args, {

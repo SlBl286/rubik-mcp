@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME, getSessionUser } from "@/lib/db";
 import {
   getPublicOriginFromHeaders,
   renderRubikAnimation,
+  submitRenderJob,
 } from "@/lib/render";
 import type { RenderJobConfig } from "@/lib/rubik";
 
@@ -16,11 +17,28 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = (await request.json()) as Partial<RenderJobConfig>;
+    const body = (await request.json()) as Partial<RenderJobConfig> & {
+      async?: boolean;
+    };
     const publicOrigin = getPublicOriginFromHeaders(
       request.headers,
       request.nextUrl.origin
     );
+
+    if (body.async) {
+      const submitted = submitRenderJob(body, {
+        baseUrl: "http://127.0.0.1:3000",
+        publicBaseUrl: publicOrigin,
+        source: "web",
+      });
+      return NextResponse.json(
+        {
+          ...submitted,
+          pollUrl: `${publicOrigin}/api/render/${submitted.jobId}`,
+        },
+        { status: 202 }
+      );
+    }
 
     const result = await renderRubikAnimation(body, {
       baseUrl: "http://127.0.0.1:3000",

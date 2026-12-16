@@ -185,3 +185,193 @@ export function listRenderHistory(limit = 20): RenderHistoryItem[] {
     createdAt: r.created_at,
   }));
 }
+
+export type RenderJobStatus = "queued" | "running" | "completed" | "failed";
+
+export interface RenderJobRecord {
+  id: string;
+  status: RenderJobStatus;
+  progress: number;
+  currentFrame: number;
+  totalFrames: number;
+  source: "web" | "mcp";
+  config?: unknown;
+  result?: unknown;
+  error?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+}
+
+interface RawRenderJobRow {
+  id: string;
+  status: RenderJobStatus;
+  progress: number;
+  current_frame: number;
+  total_frames: number;
+  source: "web" | "mcp";
+  config_json: string | null;
+  result_json: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+function mapRenderJobRow(row: RawRenderJobRow): RenderJobRecord {
+  return {
+    id: row.id,
+    status: row.status,
+    progress: row.progress,
+    currentFrame: row.current_frame,
+    totalFrames: row.total_frames,
+    source: row.source,
+    config: row.config_json ? JSON.parse(row.config_json) : undefined,
+    result: row.result_json ? JSON.parse(row.result_json) : undefined,
+    error: row.error,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+  };
+}
+
+export function createRenderJobRecord(entry: {
+  id: string;
+  totalFrames: number;
+  source: "web" | "mcp";
+  config?: unknown;
+}): RenderJobRecord {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO render_jobs
+     (id, status, progress, current_frame, total_frames, source, config_json, created_at, updated_at)
+     VALUES (?, 'queued', 0, 0, ?, ?, ?, ?, ?)`
+  ).run(
+    entry.id,
+    entry.totalFrames,
+    entry.source,
+    entry.config ? JSON.stringify(entry.config) : null,
+    now,
+    now
+  );
+  return {
+    id: entry.id,
+    status: "queued",
+    progress: 0,
+    currentFrame: 0,
+    totalFrames: entry.totalFrames,
+    source: entry.source,
+    config: entry.config,
+    result: undefined,
+    error: null,
+    createdAt: now,
+    updatedAt: now,
+    startedAt: null,
+    completedAt: null,
+  };
+}
+
+export function updateRenderJobRecord(
+  id: string,
+  patch: {
+    status?: RenderJobStatus;
+    progress?: number;
+    currentFrame?: number;
+    totalFrames?: number;
+    result?: unknown;
+    error?: string | null;
+    startedAt?: string;
+    completedAt?: string;
+  }
+): void {
+  const db = getDb();
+  const sets: string[] = ["updated_at = ?"];
+  const params: unknown[] = [new Date().toISOString()];
+
+  if (patch.status !== undefined) {
+    sets.push("status = ?");
+    params.push(patch.status);
+  }
+  if (patch.progress !== undefined) {
+    sets.push("progress = ?");
+    params.push(Math.max(0, Math.min(1, patch.progress)));
+  }
+  if (patch.currentFrame !== undefined) {
+    sets.push("current_frame = ?");
+    params.push(patch.currentFrame);
+  }
+  if (patch.totalFrames !== undefined) {
+    sets.push("total_frames = ?");
+    params.push(patch.totalFrames);
+  }
+  if (patch.result !== undefined) {
+    sets.push("result_json = ?");
+    params.push(JSON.stringify(patch.result));
+  }
+  if (patch.error !== undefined) {
+    sets.push("error = ?");
+    params.push(patch.error);
+  }
+  if (patch.startedAt !== undefined) {
+    sets.push("started_at = ?");
+    params.push(patch.startedAt);
+  }
+  if (patch.completedAt !== undefined) {
+    sets.push("completed_at = ?");
+    params.push(patch.completedAt);
+  }
+
+  params.push(id);
+  db.prepare(`UPDATE render_jobs SET ${sets.join(", ")} WHERE id = ?`).run(
+    ...params
+  );
+}
+
+export function getRenderJobRecord(id: string): RenderJobRecord | null {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT id, status, progress, current_frame, total_frames, source,
+              config_json, result_json, error, created_at, updated_at, started_at, completed_at
+       FROM render_jobs
+       WHERE id = ?`
+    )
+    .get(id) as RawRenderJobRow | undefined;
+  return row ? mapRenderJobRow(row) : null;
+}
+
+export function listRenderJobRecords(
+  limit = 20,
+  status?: RenderJobStatus
+): RenderJobRecord[] {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(100, limit));
+  const rows = (
+    status
+      ? db
+          .prepare(
+            `SELECT id, status, progress, current_frame, total_frames, source,
+                    config_json, result_json, error, created_at, updated_at, started_at, completed_at
+             FROM render_jobs
+             WHERE status = ?
+             ORDER BY created_at DESC
+             LIMIT ?`
+          )
+          .all(status, safeLimit)
+      : db
+          .prepare(
+            `SELECT id, status, progress, current_frame, total_frames, source,
+                    config_json, result_json, error, created_at, updated_at, started_at, completed_at
+             FROM render_jobs
+             ORDER BY created_at DESC
+             LIMIT ?`
+          )
+          .all(safeLimit)
+  ) as RawRenderJobRow[];
+
+  return rows.map(mapRenderJobRow);
+}

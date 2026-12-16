@@ -1,4 +1,6 @@
-import type { RenderJobConfig, TimelinePlan } from "./types";
+import type { MoveBase, MoveModifier, RenderJobConfig, TimelinePlan } from "./types";
+
+export type MoveDirection = "cw" | "ccw" | "double";
 
 export interface ExportedMoveEntry {
   index: number;
@@ -9,12 +11,28 @@ export interface ExportedMoveEntry {
   phaseKind: string;
   move: string;
   raw: string;
+  /** Parsed move base (e.g. "R", "U", "r", "M", "x"). */
+  base: MoveBase;
+  /** Primary face or rotation axis ("U"|"D"|"F"|"B"|"R"|"L"|"M"|"E"|"S"|"x"|"y"|"z"). */
+  face: string;
+  /** Turn direction: "cw" (clockwise), "ccw" (counter-clockwise / prime), or "double" (180 deg). */
+  direction: MoveDirection;
+  /** Number of 90-degree turns (1 or 2). */
+  turns: 1 | 2;
+  /** True for wide 2-layer moves (u, d, l, r, f, b / Uw, Rw, ...). */
+  isWide: boolean;
+  /** True for middle slice moves (M, E, S). */
+  isSlice: boolean;
+  /** True for whole-cube rotations (x, y, z). */
+  isRotation: boolean;
   axis: string;
   layers: number[];
   quarterTurns: number;
   startMs: number;
   endMs: number;
   durationMs: number;
+  /** Extra pauseBeforeMs hold inserted immediately before this move (if any). */
+  pauseBeforeMs?: number;
   startFrame: number;
   endFrame: number;
   phaseMoveIndex: number;
@@ -41,6 +59,7 @@ export interface MovesTimelineJson {
     height: number;
     fps: number;
     format: "mp4" | "webm";
+    draft?: boolean;
     transparentBackground: boolean;
     embedOverlays: boolean;
     durationMs: number;
@@ -56,6 +75,7 @@ export interface MovesTimelineJson {
     setupMoves?: string;
     animateScramble?: boolean;
     cameraAngle: string;
+    camera?: RenderJobConfig["camera"];
     cameraCuts?: RenderJobConfig["cameraCuts"];
     cameraTransitionMs: number;
     zoom: number;
@@ -69,6 +89,17 @@ export interface MovesTimelineJson {
 
 function msToFrame(ms: number, fps: number): number {
   return Math.round((ms / 1000) * fps);
+}
+
+function getMoveFace(base: MoveBase): string {
+  if (base === "x" || base === "y" || base === "z") return base;
+  return base.toUpperCase();
+}
+
+function getMoveDirection(modifier: MoveModifier): MoveDirection {
+  if (modifier === "2" || modifier === "2'") return "double";
+  if (modifier === "'") return "ccw";
+  return "cw";
 }
 
 export function buildMovesTimelineJson(
@@ -98,6 +129,12 @@ export function buildMovesTimelineJson(
 
   for (const seg of plan.segments) {
     if (seg.kind !== "move" || !seg.move) continue;
+    const base = seg.move.base;
+    const isWide = "udlrfb".includes(base);
+    const isSlice = base === "M" || base === "E" || base === "S";
+    const isRotation = base === "x" || base === "y" || base === "z";
+    const turns: 1 | 2 = Math.abs(seg.move.quarterTurns) === 2 ? 2 : 1;
+
     moves.push({
       index: moveCounter++,
       stepIndex: seg.stepIndex,
@@ -107,12 +144,20 @@ export function buildMovesTimelineJson(
       phaseKind: seg.phaseKind,
       move: seg.move.normalized,
       raw: seg.move.raw,
+      base,
+      face: getMoveFace(base),
+      direction: getMoveDirection(seg.move.modifier),
+      turns,
+      isWide,
+      isSlice,
+      isRotation,
       axis: seg.move.axis,
       layers: [...seg.move.layers],
       quarterTurns: seg.move.quarterTurns,
       startMs: seg.startMs,
       endMs: seg.endMs,
       durationMs: seg.endMs - seg.startMs,
+      ...(seg.pauseBeforeMs ? { pauseBeforeMs: seg.pauseBeforeMs } : {}),
       startFrame: msToFrame(seg.startMs, fps),
       endFrame: msToFrame(seg.endMs, fps),
       phaseMoveIndex: seg.phaseMoveIndex,
@@ -128,6 +173,7 @@ export function buildMovesTimelineJson(
       height: config.height,
       fps,
       format: config.format,
+      ...(config.draft ? { draft: true } : {}),
       transparentBackground: config.transparentBackground,
       embedOverlays: config.embedOverlays,
       durationMs: plan.totalDurationMs,
@@ -143,6 +189,7 @@ export function buildMovesTimelineJson(
       setupMoves: config.setupMoves,
       animateScramble: config.animateScramble,
       cameraAngle: config.cameraAngle,
+      ...(config.camera ? { camera: config.camera } : {}),
       cameraCuts: config.cameraCuts,
       cameraTransitionMs: config.cameraTransitionMs,
       zoom: config.zoom,

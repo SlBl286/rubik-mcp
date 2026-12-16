@@ -5,3 +5,4 @@ export * from "./cleanup";
 export * from "./serverManager";
 export * from "./videoRenderer";
 export * from "./imageRenderer";
+export * from "./jobManager";

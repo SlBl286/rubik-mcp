@@ -1,7 +1,12 @@
 "use client";
 
 import React from "react";
-import type { RenderOverlayOptions, TimelineFrameState } from "@/lib/rubik";
+import type {
+  LabelPosition,
+  OverlayLabel,
+  RenderOverlayOptions,
+  TimelineFrameState,
+} from "@/lib/rubik";
 
 export interface RubikOverlayProps {
   frameState: TimelineFrameState;
@@ -32,6 +37,51 @@ function chunkArray<T>(items: T[], size: number): T[][] {
     rows.push(items.slice(i, i + size));
   }
   return rows;
+}
+
+function getLabelPositionStyle(
+  pos: LabelPosition,
+  scale: number,
+  isPortrait: boolean
+): React.CSSProperties {
+  const padY = Math.round((isPortrait ? 130 : 72) * scale);
+  const padX = Math.round(54 * scale);
+
+  switch (pos) {
+    case "top":
+      return { top: `${padY}px`, left: "50%", transform: "translateX(-50%)", textAlign: "center" };
+    case "top-left":
+      return { top: `${padY}px`, left: `${padX}px`, textAlign: "left" };
+    case "top-right":
+      return { top: `${padY}px`, right: `${padX}px`, textAlign: "right" };
+    case "center":
+      return { top: "50%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center" };
+    case "bottom-left":
+      return { bottom: `${padY}px`, left: `${padX}px`, textAlign: "left" };
+    case "bottom-right":
+      return { bottom: `${padY}px`, right: `${padX}px`, textAlign: "right" };
+    case "bottom":
+    default:
+      return { bottom: `${padY}px`, left: "50%", transform: "translateX(-50%)", textAlign: "center" };
+  }
+}
+
+function computeLabelOpacity(label: OverlayLabel, timeMs: number): number {
+  const start = label.atMs ?? 0;
+  const end =
+    typeof label.durationMs === "number"
+      ? start + Math.max(0, label.durationMs)
+      : Number.POSITIVE_INFINITY;
+
+  if (timeMs < start || timeMs > end) return 0;
+
+  const fade = Math.max(0, label.fadeMs ?? 150);
+  if (fade === 0) return 1;
+
+  const fadeIn = Math.min(1, (timeMs - start) / fade);
+  const fadeOut =
+    Number.isFinite(end) ? Math.min(1, (end - timeMs) / fade) : 1;
+  return Math.max(0, Math.min(1, fadeIn, fadeOut));
 }
 
 export const RubikOverlay: React.FC<RubikOverlayProps> = ({
@@ -85,7 +135,7 @@ export const RubikOverlay: React.FC<RubikOverlayProps> = ({
           54 * scale
         )}px ${Math.round((isPortrait ? 64 : 36) * scale)}px`,
         fontFamily:
-          'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          '"Be Vietnam Pro", "Noto Sans", "Segoe UI", Roboto, "DejaVu Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
       }}
     >
       {/* Top HUD: Minimalist Header + Divider + Multi-Row Move Grid */}
@@ -361,6 +411,55 @@ export const RubikOverlay: React.FC<RubikOverlayProps> = ({
           </div>
         )}
       </div>
+
+      {/* Custom timed Vietnamese/UTF-8 text labels */}
+      {overlays.labels &&
+        overlays.labels.map((label, idx) => {
+          const opacity = computeLabelOpacity(label, frameState.timeMs);
+          if (opacity <= 0.005) return null;
+
+          const posStyle = getLabelPositionStyle(
+            label.pos ?? "bottom",
+            scale,
+            isPortrait
+          );
+          const fontSize = Math.round((label.fontSize ?? 44) * scale);
+          const bg = label.backgroundColor ?? "rgba(15, 23, 42, 0.78)";
+          const isTransparentBg = bg === "transparent" || bg === "none";
+
+          return (
+            <div
+              key={`${idx}-${label.atMs ?? 0}-${label.text.slice(0, 16)}`}
+              style={{
+                position: "absolute",
+                maxWidth: `${Math.round(width * 0.86)}px`,
+                padding: isTransparentBg
+                  ? "0px"
+                  : `${Math.round(16 * scale)}px ${Math.round(28 * scale)}px`,
+                borderRadius: isTransparentBg
+                  ? "0px"
+                  : `${Math.round(20 * scale)}px`,
+                background: isTransparentBg ? "transparent" : bg,
+                border: isTransparentBg
+                  ? "none"
+                  : `${Math.max(1, Math.round(1.5 * scale))}px solid rgba(255, 255, 255, 0.16)`,
+                boxShadow: isTransparentBg
+                  ? "none"
+                  : "0 12px 32px rgba(0, 0, 0, 0.45)",
+                color: label.color ?? "#ffffff",
+                fontSize: `${fontSize}px`,
+                fontWeight: 700,
+                lineHeight: 1.32,
+                whiteSpace: "pre-wrap",
+                textShadow: "0 3px 12px rgba(0, 0, 0, 0.65)",
+                opacity,
+                ...posStyle,
+              }}
+            >
+              {label.text}
+            </div>
+          );
+        })}
     </div>
   );
 };

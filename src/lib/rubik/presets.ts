@@ -1,4 +1,4 @@
-import type { RenderJobConfig, RubikPreset } from "./types";
+import type { CubeStyleConfig, RenderJobConfig, RubikPreset } from "./types";
 
 export const RUBIK_PRESETS: RubikPreset[] = [
   {
@@ -70,6 +70,26 @@ export function getPresetById(id?: string): RubikPreset | undefined {
   return RUBIK_PRESETS.find((p) => p.id === id);
 }
 
+function roundEven(n: number): number {
+  const rounded = Math.round(n);
+  return Math.max(2, rounded % 2 === 0 ? rounded : rounded + 1);
+}
+
+function computeDraftDimensions(
+  width: number,
+  height: number
+): { width: number; height: number } {
+  const shortSide = Math.min(width, height);
+  if (shortSide <= 480) {
+    return { width: roundEven(width), height: roundEven(height) };
+  }
+  const ratio = 480 / shortSide;
+  return {
+    width: roundEven(width * ratio),
+    height: roundEven(height * ratio),
+  };
+}
+
 export function resolveRenderConfig(
   partial: Partial<RenderJobConfig>
 ): RenderJobConfig {
@@ -81,12 +101,31 @@ export function resolveRenderConfig(
   const transparentBackground =
     partial.transparentBackground ?? preset.transparentBackground;
 
-  const requestedFormat = partial.format ?? (transparentBackground ? "webm" : preset.format);
+  const requestedFormat =
+    partial.format ?? (transparentBackground ? "webm" : preset.format);
   // Transparent video requires WebM (VP9 alpha)
   const format: "mp4" | "webm" =
     transparentBackground && requestedFormat === "mp4"
       ? "webm"
       : requestedFormat;
+
+  const draft = Boolean(partial.draft);
+  const baseWidth = partial.width ?? preset.width;
+  const baseHeight = partial.height ?? preset.height;
+  const dims = draft
+    ? computeDraftDimensions(baseWidth, baseHeight)
+    : { width: baseWidth, height: baseHeight };
+
+  const fps = draft ? Math.min(partial.fps ?? 12, 12) : (partial.fps ?? preset.fps);
+
+  const mergedCubeStyle: CubeStyleConfig | undefined =
+    partial.cubeStyle || partial.backgroundColor
+      ? {
+          ...(partial.cubeStyle ?? {}),
+          backgroundColor:
+            partial.cubeStyle?.backgroundColor ?? partial.backgroundColor,
+        }
+      : undefined;
 
   return {
     setupMoves: partial.setupMoves,
@@ -97,28 +136,42 @@ export function resolveRenderConfig(
     idleDurationMs: partial.idleDurationMs,
     idleLabel: partial.idleLabel,
     preset: preset.id,
+    draft,
     turnDurationMs: partial.turnDurationMs ?? preset.turnDurationMs,
     pauseBetweenMovesMs:
       partial.pauseBetweenMovesMs ?? preset.pauseBetweenMovesMs,
     pauseBetweenPhasesMs:
       partial.pauseBetweenPhasesMs ?? preset.pauseBetweenPhasesMs,
+    pauseBefore: partial.pauseBefore,
+    holdBefore: partial.holdBefore,
     inspectionMs: partial.inspectionMs ?? preset.inspectionMs,
     doneHoldMs: partial.doneHoldMs ?? preset.doneHoldMs,
     easing: partial.easing ?? preset.easing,
-    fps: partial.fps ?? preset.fps,
-    width: partial.width ?? preset.width,
-    height: partial.height ?? preset.height,
+    fps,
+    width: dims.width,
+    height: dims.height,
     zoom: Math.max(0.4, Math.min(2.5, partial.zoom ?? preset.zoom ?? 1)),
     cameraAngle: partial.cameraAngle ?? "front-top-right",
+    camera: partial.camera,
     cameraCuts: partial.cameraCuts,
     cameraTransitionMs: Math.max(0, partial.cameraTransitionMs ?? 320),
     spotlight: partial.spotlight ?? "none",
+    dimOpacity: partial.dimOpacity,
+    highlightLayer: partial.highlightLayer ?? false,
+    turnArrow: partial.turnArrow ?? false,
+    cubeStyle: mergedCubeStyle,
+    backgroundColor:
+      partial.backgroundColor ?? partial.cubeStyle?.backgroundColor,
+    labels: partial.labels,
     idleMotion: partial.idleMotion ?? true,
     showcaseOnDone: partial.showcaseOnDone ?? true,
     turnShake: partial.turnShake ?? true,
     enableSound: partial.enableSound ?? true,
     format,
     transparentBackground,
+    crf: partial.crf,
+    bitrate: partial.bitrate,
+    keyframeIntervalMs: partial.keyframeIntervalMs,
     showPhaseBadge: partial.showPhaseBadge ?? preset.showPhaseBadge,
     showMoveTape: partial.showMoveTape ?? preset.showMoveTape,
     showTimer: partial.showTimer ?? preset.showTimer,

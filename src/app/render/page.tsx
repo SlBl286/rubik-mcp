@@ -84,13 +84,20 @@ export default function RenderRoutePage() {
 
   // Ensure html/body background is completely transparent when transparentBackground is enabled
   useEffect(() => {
-    const bg = config.transparentBackground ? "transparent" : "#040710";
+    const customBg = config.backgroundColor ?? config.cubeStyle?.backgroundColor;
+    const bg = config.transparentBackground
+      ? "transparent"
+      : (customBg ?? "#040710");
     document.documentElement.style.background = bg;
     document.body.style.background = bg;
     document.body.style.overflow = "hidden";
     document.body.style.margin = "0";
     document.body.style.padding = "0";
-  }, [config.transparentBackground]);
+  }, [
+    config.transparentBackground,
+    config.backgroundColor,
+    config.cubeStyle?.backgroundColor,
+  ]);
 
   const handleCanvasReady = useCallback(() => {
     canvasReadyRef.current = true;
@@ -141,7 +148,11 @@ export default function RenderRoutePage() {
         overflow: "hidden",
         margin: 0,
         padding: 0,
-        background: config.transparentBackground ? "transparent" : "#040710",
+        background: config.transparentBackground
+          ? "transparent"
+          : (config.backgroundColor ??
+            config.cubeStyle?.backgroundColor ??
+            "#040710"),
       }}
     >
       <RubikStage
@@ -150,6 +161,11 @@ export default function RenderRoutePage() {
         height={config.height}
         zoom={config.zoom}
         cameraAngle={config.cameraAngle}
+        dimOpacity={config.dimOpacity}
+        highlightLayer={config.highlightLayer}
+        turnArrow={config.turnArrow}
+        cubeStyle={config.cubeStyle}
+        backgroundColor={config.backgroundColor}
         idleMotion={config.idleMotion}
         showcaseOnDone={config.showcaseOnDone}
         turnShake={config.turnShake}
@@ -158,6 +174,7 @@ export default function RenderRoutePage() {
           showMoveTape: config.showMoveTape,
           showTimer: config.showTimer,
           transparentBackground: config.transparentBackground,
+          labels: config.labels,
         }}
         onCanvasReady={handleCanvasReady}
       />

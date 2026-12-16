@@ -8,9 +8,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Install FFmpeg, curl, unzip, and base utilities
+# Install FFmpeg, Vietnamese-capable Noto/DejaVu fonts, curl, unzip, and base utilities
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
+    fonts-noto-core \
+    fonts-dejavu-core \
     curl \
     unzip \
     ca-certificates \

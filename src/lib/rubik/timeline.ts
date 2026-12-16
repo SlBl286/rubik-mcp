@@ -1,15 +1,18 @@
 import { getCameraDirection, slerpCameraDirection } from "./camera";
 import { parseMoves } from "./parser";
-import { resolveSpotlightForPhase, type ResolvedSpotlight } from "./spotlight";
+import { resolveSpotlightForPhase } from "./spotlight";
 import { applyMove, applyMoves, createSolvedCubeState } from "./state";
 import type {
   CameraAngle,
   CameraCut,
   CubeState,
+  CustomCameraConfig,
   EasingType,
   ParsedMove,
+  PauseBeforeSpec,
   PhaseInput,
   PlannedPhase,
+  ResolvedSpotlight,
   SpotlightMode,
   TimelineConfig,
   TimelineFrameState,
@@ -32,11 +35,76 @@ export function applyEasing(t: number, easing: EasingType): number {
   }
 }
 
+function lookupPauseSpec(
+  spec: PauseBeforeSpec | undefined,
+  index: number,
+  moveNotation: string
+): number {
+  if (!spec) return 0;
+  if (Array.isArray(spec)) {
+    const val = spec[index];
+    return typeof val === "number" && Number.isFinite(val) && val > 0 ? val : 0;
+  }
+  // Check exact index key first (e.g. "0", "2"), then exact move notation (e.g. "U", "R'")
+  const byIdx = spec[String(index)];
+  if (typeof byIdx === "number" && Number.isFinite(byIdx) && byIdx > 0) {
+    return byIdx;
+  }
+  const byMove = spec[moveNotation];
+  if (typeof byMove === "number" && Number.isFinite(byMove) && byMove > 0) {
+    return byMove;
+  }
+  return 0;
+}
+
+function resolvePauseBeforeMove(
+  globalMoveIdx: number,
+  phaseMoveIdx: number,
+  moveNotation: string,
+  config: TimelineConfig,
+  phase?: {
+    pauseBefore?: PauseBeforeSpec;
+    holdBefore?: Record<string, number>;
+  }
+): number {
+  // Phase-level pauseBefore/holdBefore takes precedence if non-zero, otherwise global
+  const phasePause =
+    lookupPauseSpec(phase?.pauseBefore, phaseMoveIdx, moveNotation) ||
+    lookupPauseSpec(phase?.holdBefore, phaseMoveIdx, moveNotation);
+  if (phasePause > 0) return Math.round(phasePause);
+
+  const globalPause =
+    lookupPauseSpec(config.pauseBefore, globalMoveIdx, moveNotation) ||
+    lookupPauseSpec(config.holdBefore, globalMoveIdx, moveNotation);
+  return globalPause > 0 ? Math.round(globalPause) : 0;
+}
+
+function cameraSignature(
+  angle: CameraAngle,
+  custom?: CustomCameraConfig
+): string {
+  if (!custom) return angle;
+  return `${angle}|${custom.azimuthDeg ?? ""}|${custom.elevationDeg ?? ""}|${custom.distance ?? ""}|${custom.rollDeg ?? ""}|${custom.fov ?? ""}|${custom.lookAtY ?? ""}`;
+}
+
+function lerpOptional(
+  a: number | undefined,
+  b: number | undefined,
+  s: number
+): number | undefined {
+  if (a === undefined && b === undefined) return undefined;
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return a + (b - a) * s;
+}
+
 export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
   const easing: EasingType = config.easing ?? "cubic-out";
   const defaultCameraAngle: CameraAngle =
     config.cameraAngle ?? "front-top-right";
+  const defaultCamera: CustomCameraConfig | undefined = config.camera;
   const defaultSpotlight: SpotlightMode = config.spotlight ?? "none";
+  const dimOpacity = config.dimOpacity;
   const cameraTransitionMs = Math.max(0, config.cameraTransitionMs ?? 320);
   const cameraCuts: CameraCut[] = [...(config.cameraCuts ?? [])]
     .filter((c) => Number.isFinite(c.startMs) && c.startMs >= 0)
@@ -60,26 +128,40 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     config.phases && config.phases.length > 0
       ? config.phases
       : config.moves && config.moves.trim().length > 0
-        ? [{ label: "SOLVE", moves: config.moves, cameraAngle: defaultCameraAngle }]
+        ? [
+            {
+              label: "SOLVE",
+              moves: config.moves,
+              cameraAngle: defaultCameraAngle,
+              camera: defaultCamera,
+            },
+          ]
         : [];
 
   const parsedSolvePhases: Array<{
     label: string;
     cameraAngle: CameraAngle;
+    camera?: CustomCameraConfig;
     spotlight: ResolvedSpotlight;
     moves: ParsedMove[];
+    pauseBefore?: PauseBeforeSpec;
+    holdBefore?: Record<string, number>;
   }> = solvePhaseInputs
     .map((p) => {
       const label = p.label.trim() || "SOLVE";
       return {
         label,
         cameraAngle: p.cameraAngle ?? defaultCameraAngle,
+        camera: p.camera ?? defaultCamera,
         spotlight: resolveSpotlightForPhase(
           p.spotlight ?? defaultSpotlight,
           label,
-          "SOLVE"
+          "SOLVE",
+          dimOpacity
         ),
         moves: parseMoves(p.moves),
+        pauseBefore: p.pauseBefore,
+        holdBefore: p.holdBefore,
       };
     })
     .filter((p) => p.moves.length > 0);
@@ -111,7 +193,8 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     const idleSpotlight = resolveSpotlightForPhase(
       defaultSpotlight,
       label,
-      "IDLE"
+      "IDLE",
+      dimOpacity
     );
     segments.push({
       kind: "idle",
@@ -119,6 +202,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       phaseLabel: label,
       phaseIndex: 0,
       cameraAngle: defaultCameraAngle,
+      camera: defaultCamera,
       spotlight: idleSpotlight,
       startMs: 0,
       endMs: dur,
@@ -133,6 +217,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label,
       kind: "IDLE",
       cameraAngle: defaultCameraAngle,
+      camera: defaultCamera,
       spotlight: idleSpotlight,
       moves: [],
       startMs: 0,
@@ -143,6 +228,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       finalState: currentState,
       easing,
       defaultCameraAngle,
+      defaultCamera,
       cameraTransitionMs,
       cameraCuts,
       phases,
@@ -165,7 +251,8 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     const scrambleSpotlight = resolveSpotlightForPhase(
       defaultSpotlight,
       "SCRAMBLE",
-      "SCRAMBLE"
+      "SCRAMBLE",
+      dimOpacity
     );
 
     for (let i = 0; i < setupParsed.length; i++) {
@@ -181,6 +268,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: "SCRAMBLE",
         phaseIndex: scramblePhaseIndex,
         cameraAngle: defaultCameraAngle,
+        camera: defaultCamera,
         spotlight: scrambleSpotlight,
         startMs: cursorMs,
         endMs: cursorMs + dur,
@@ -204,6 +292,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
           phaseLabel: "SCRAMBLE",
           phaseIndex: scramblePhaseIndex,
           cameraAngle: defaultCameraAngle,
+          camera: defaultCamera,
           spotlight: scrambleSpotlight,
           startMs: cursorMs,
           endMs: cursorMs + scramblePause,
@@ -222,6 +311,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "SCRAMBLE",
       kind: "SCRAMBLE",
       cameraAngle: defaultCameraAngle,
+      camera: defaultCamera,
       spotlight: scrambleSpotlight,
       moves: setupParsed,
       startMs: scrambleStartMs,
@@ -237,16 +327,26 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       parsedSolvePhases.length > 0
         ? parsedSolvePhases[0].cameraAngle
         : defaultCameraAngle;
+    const inspCamera =
+      parsedSolvePhases.length > 0
+        ? parsedSolvePhases[0].camera
+        : defaultCamera;
     const inspSpotlight =
       parsedSolvePhases.length > 0
         ? parsedSolvePhases[0].spotlight
-        : resolveSpotlightForPhase(defaultSpotlight, "INSPECTION", "INSPECTION");
+        : resolveSpotlightForPhase(
+            defaultSpotlight,
+            "INSPECTION",
+            "INSPECTION",
+            dimOpacity
+          );
     segments.push({
       kind: "inspection",
       phaseKind: "INSPECTION",
       phaseLabel: "INSPECTION",
       phaseIndex: inspPhaseIndex,
       cameraAngle: inspAngle,
+      camera: inspCamera,
       spotlight: inspSpotlight,
       startMs: cursorMs,
       endMs: cursorMs + inspectionMs,
@@ -265,6 +365,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "INSPECTION",
       kind: "INSPECTION",
       cameraAngle: inspAngle,
+      camera: inspCamera,
       spotlight: inspSpotlight,
       moves: [],
       startMs: inspStart,
@@ -284,7 +385,39 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
 
     for (let mIdx = 0; mIdx < phase.moves.length; mIdx++) {
       const move = phase.moves[mIdx];
+      const globalMoveIdx = globalSolveStep; // 0-based before incrementing
       globalSolveStep += 1;
+
+      // Optional per-move pause BEFORE this move (pauseBefore / holdBefore)
+      const extraPauseBefore = resolvePauseBeforeMove(
+        globalMoveIdx,
+        mIdx,
+        move.normalized,
+        config,
+        phase
+      );
+      if (extraPauseBefore > 0) {
+        segments.push({
+          kind: "pause",
+          phaseKind: "SOLVE",
+          phaseLabel: phase.label,
+          phaseIndex,
+          cameraAngle: phase.cameraAngle,
+          camera: phase.camera,
+          spotlight: phase.spotlight,
+          startMs: cursorMs,
+          endMs: cursorMs + extraPauseBefore,
+          stateBefore: currentState,
+          upcomingMove: move,
+          stepIndex: Math.max(0, globalSolveStep - 1),
+          totalSteps: totalSolveMoves,
+          phaseMoveIndex: -1,
+          completedMovesInPhase: mIdx,
+          phaseMoves: phaseMoveStrings,
+        });
+        cursorMs += extraPauseBefore;
+      }
+
       const moveDur =
         Math.abs(move.quarterTurns) === 2
           ? Math.round(turnDurationMs * 1.25)
@@ -296,11 +429,13 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: phase.label,
         phaseIndex,
         cameraAngle: phase.cameraAngle,
+        camera: phase.camera,
         spotlight: phase.spotlight,
         startMs: cursorMs,
         endMs: cursorMs + moveDur,
         stateBefore: currentState,
         move,
+        pauseBeforeMs: extraPauseBefore > 0 ? extraPauseBefore : undefined,
         stepIndex: globalSolveStep,
         totalSteps: totalSolveMoves,
         phaseMoveIndex: mIdx,
@@ -318,6 +453,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
           phaseLabel: phase.label,
           phaseIndex,
           cameraAngle: phase.cameraAngle,
+          camera: phase.camera,
           spotlight: phase.spotlight,
           startMs: cursorMs,
           endMs: cursorMs + pauseBetweenMovesMs,
@@ -336,6 +472,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: phase.label,
       kind: "SOLVE",
       cameraAngle: phase.cameraAngle,
+      camera: phase.camera,
       spotlight: phase.spotlight,
       moves: phase.moves,
       startMs: phaseStartMs,
@@ -350,6 +487,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         phaseLabel: phase.label,
         phaseIndex,
         cameraAngle: nextPhase.cameraAngle,
+        camera: nextPhase.camera,
         spotlight: phase.spotlight,
         startMs: cursorMs,
         endMs: cursorMs + pauseBetweenPhasesMs,
@@ -376,13 +514,19 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
         ? "none"
         : parsedSolvePhases.length > 0
           ? parsedSolvePhases[parsedSolvePhases.length - 1].spotlight
-          : resolveSpotlightForPhase(defaultSpotlight, "DONE", "DONE");
+          : resolveSpotlightForPhase(
+              defaultSpotlight,
+              "DONE",
+              "DONE",
+              dimOpacity
+            );
     segments.push({
       kind: "done",
       phaseKind: "DONE",
       phaseLabel: "DONE",
       phaseIndex: donePhaseIndex,
       cameraAngle: defaultCameraAngle,
+      camera: defaultCamera,
       spotlight: doneSpotlight,
       startMs: cursorMs,
       endMs: cursorMs + hold,
@@ -398,6 +542,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
       label: "DONE",
       kind: "DONE",
       cameraAngle: defaultCameraAngle,
+      camera: defaultCamera,
       spotlight: doneSpotlight,
       moves: [],
       startMs: doneStart,
@@ -410,6 +555,7 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
     finalState: currentState,
     easing,
     defaultCameraAngle,
+    defaultCamera,
     cameraTransitionMs,
     cameraCuts,
     phases,
@@ -423,30 +569,41 @@ export function buildTimelinePlan(config: TimelineConfig): TimelinePlan {
 }
 
 /**
- * Resolve active camera angle & smoothly interpolated direction vector at timeMs.
- * Supports both per-phase cameraAngle transitions and explicit timestamp cameraCuts.
+ * Resolve active camera angle, smoothly interpolated direction vector, and continuous camera params at timeMs.
+ * Supports preset angles, continuous spherical camera configs, per-phase transitions, and timestamp cameraCuts.
  */
 function resolveCameraAtTime(
   plan: TimelinePlan,
   timeMs: number
-): { cameraAngle: CameraAngle; cameraDir: Vec3 } {
-  // Build unified camera timeline keyframes from phase angles + explicit cameraCuts
+): {
+  cameraAngle: CameraAngle;
+  cameraDir: Vec3;
+  cameraRollDeg: number;
+  cameraDistance?: number;
+  cameraFov?: number;
+  cameraLookAtY?: number;
+} {
   const events: Array<{
     startMs: number;
     angle: CameraAngle;
+    custom?: CustomCameraConfig;
+    sig: string;
     transitionMs: number;
   }> = [];
 
-  // 1. Add phase angle changes
-  let lastAngle: CameraAngle | null = null;
+  // 1. Add phase camera changes
+  let lastSig: string | null = null;
   for (const seg of plan.segments) {
-    if (seg.cameraAngle !== lastAngle) {
+    const sig = cameraSignature(seg.cameraAngle, seg.camera);
+    if (sig !== lastSig) {
       events.push({
         startMs: seg.startMs,
         angle: seg.cameraAngle,
+        custom: seg.camera,
+        sig,
         transitionMs: plan.cameraTransitionMs,
       });
-      lastAngle = seg.cameraAngle;
+      lastSig = sig;
     }
   }
 
@@ -457,9 +614,13 @@ function resolveCameraAtTime(
     events.length = 0;
     events.push(...beforeCuts);
     for (const cut of plan.cameraCuts) {
+      const cutAngle = cut.cameraAngle ?? plan.defaultCameraAngle;
+      const cutCustom = cut.camera ?? (cut.cameraAngle ? undefined : plan.defaultCamera);
       events.push({
         startMs: cut.startMs,
-        angle: cut.cameraAngle,
+        angle: cutAngle,
+        custom: cutCustom,
+        sig: cameraSignature(cutAngle, cutCustom),
         transitionMs: cut.transitionMs ?? plan.cameraTransitionMs,
       });
     }
@@ -469,11 +630,14 @@ function resolveCameraAtTime(
   if (events.length === 0) {
     return {
       cameraAngle: plan.defaultCameraAngle,
-      cameraDir: getCameraDirection(plan.defaultCameraAngle),
+      cameraDir: getCameraDirection(plan.defaultCameraAngle, plan.defaultCamera),
+      cameraRollDeg: plan.defaultCamera?.rollDeg ?? 0,
+      cameraDistance: plan.defaultCamera?.distance,
+      cameraFov: plan.defaultCamera?.fov,
+      cameraLookAtY: plan.defaultCamera?.lookAtY,
     };
   }
 
-  // Find latest active event at timeMs
   let idx = 0;
   for (let i = 0; i < events.length; i++) {
     if (timeMs >= events[i].startMs) {
@@ -488,24 +652,46 @@ function resolveCameraAtTime(
 
   if (
     prev &&
-    prev.angle !== current.angle &&
+    prev.sig !== current.sig &&
     current.transitionMs > 0 &&
     timeMs < current.startMs + current.transitionMs
   ) {
     const progress = (timeMs - current.startMs) / current.transitionMs;
+    const t = Math.max(0, Math.min(1, progress));
+    const s = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    const prevRoll = prev.custom?.rollDeg ?? 0;
+    const currRoll = current.custom?.rollDeg ?? 0;
+
     return {
       cameraAngle: current.angle,
       cameraDir: slerpCameraDirection(
-        getCameraDirection(prev.angle),
-        getCameraDirection(current.angle),
+        getCameraDirection(prev.angle, prev.custom),
+        getCameraDirection(current.angle, current.custom),
         progress
+      ),
+      cameraRollDeg: prevRoll + (currRoll - prevRoll) * s,
+      cameraDistance: lerpOptional(
+        prev.custom?.distance,
+        current.custom?.distance,
+        s
+      ),
+      cameraFov: lerpOptional(prev.custom?.fov, current.custom?.fov, s),
+      cameraLookAtY: lerpOptional(
+        prev.custom?.lookAtY,
+        current.custom?.lookAtY,
+        s
       ),
     };
   }
 
   return {
     cameraAngle: current.angle,
-    cameraDir: getCameraDirection(current.angle),
+    cameraDir: getCameraDirection(current.angle, current.custom),
+    cameraRollDeg: current.custom?.rollDeg ?? 0,
+    cameraDistance: current.custom?.distance,
+    cameraFov: current.custom?.fov,
+    cameraLookAtY: current.custom?.lookAtY,
   };
 }
 
@@ -547,7 +733,7 @@ export function evaluateTimeline(
     ? Math.max(0, Math.min(1, (timeMs - phase.startMs) / phaseDuration))
     : 0;
 
-  const { cameraAngle, cameraDir } = resolveCameraAtTime(plan, timeMs);
+  const cam = resolveCameraAtTime(plan, timeMs);
 
   if (seg.kind === "move" && seg.move) {
     const duration = Math.max(1, seg.endMs - seg.startMs);
@@ -563,8 +749,12 @@ export function evaluateTimeline(
       phaseKind: seg.phaseKind,
       phaseLabel: seg.phaseLabel,
       phaseProgress,
-      cameraAngle,
-      cameraDir,
+      cameraAngle: cam.cameraAngle,
+      cameraDir: cam.cameraDir,
+      cameraRollDeg: cam.cameraRollDeg,
+      cameraDistance: cam.cameraDistance,
+      cameraFov: cam.cameraFov,
+      cameraLookAtY: cam.cameraLookAtY,
       spotlight: seg.spotlight,
       timerMs,
       timerRunning,
@@ -580,16 +770,29 @@ export function evaluateTimeline(
         easedProgress,
         angleRad,
       },
+      upcomingMove: null,
+      upcomingMoveProgress: 0,
     };
   }
+
+  const upcomingMoveProgress = seg.upcomingMove
+    ? Math.max(
+        0,
+        Math.min(1, (timeMs - seg.startMs) / Math.max(1, seg.endMs - seg.startMs))
+      )
+    : 0;
 
   return {
     timeMs,
     phaseKind: seg.phaseKind,
     phaseLabel: seg.phaseLabel,
     phaseProgress,
-    cameraAngle,
-    cameraDir,
+    cameraAngle: cam.cameraAngle,
+    cameraDir: cam.cameraDir,
+    cameraRollDeg: cam.cameraRollDeg,
+    cameraDistance: cam.cameraDistance,
+    cameraFov: cam.cameraFov,
+    cameraLookAtY: cam.cameraLookAtY,
     spotlight: seg.spotlight,
     timerMs,
     timerRunning,
@@ -600,5 +803,7 @@ export function evaluateTimeline(
     completedMovesInPhase: seg.completedMovesInPhase,
     baseState: seg.stateBefore,
     activeMove: null,
+    upcomingMove: seg.upcomingMove ?? null,
+    upcomingMoveProgress,
   };
 }

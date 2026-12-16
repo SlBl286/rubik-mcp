@@ -6,13 +6,16 @@ import {
   buildMovesTimelineJson,
   buildTimelinePlan,
   createSolvedCubeState,
+  directionFromSpherical,
   evaluateTimeline,
   getCubeFaces,
+  getSpotlightDimOpacity,
   isCubeIdentity,
   isCubeSolved,
   isStickerLit,
   parseMoves,
   resolveRenderConfig,
+  resolveSpotlightForPhase,
   tryParseMoves,
 } from "../index";
 
@@ -281,5 +284,127 @@ describe("Timeline Planner", () => {
     expect(evaluateTimeline(plan, 150).spotlight).toBe("f2l");
     expect(evaluateTimeline(plan, 250).spotlight).toBe("oll");
     expect(evaluateTimeline(plan, 350).spotlight).toBe("none");
+  });
+
+  test("custom per-piece/per-sticker spotlight and dimOpacity work accurately", () => {
+    const solved = createSolvedCubeState();
+    const dCenter = solved.cubies.find((c) => c.id === "0,-1,0")!;
+    const uCenter = solved.cubies.find((c) => c.id === "0,1,0")!;
+    const dfEdge = solved.cubies.find((c) => c.id === "0,-1,1")!;
+    const drEdge = solved.cubies.find((c) => c.id === "1,-1,0")!;
+    const dlEdge = solved.cubies.find((c) => c.id === "-1,-1,0")!;
+    const ufEdge = solved.cubies.find((c) => c.id === "0,1,1")!;
+
+    const custom = resolveSpotlightForPhase(
+      { stickers: ["D", "D,F", "D,R", "U:U,F"], dim: 0.35 },
+      "CUSTOM",
+      "SOLVE"
+    );
+
+    expect(getSpotlightDimOpacity(custom)).toBeCloseTo(0.35, 5);
+    expect(isStickerLit(dCenter, "D", custom)).toBe(true);
+    expect(isStickerLit(uCenter, "U", custom)).toBe(false);
+    expect(isStickerLit(dfEdge, "D", custom)).toBe(true);
+    expect(isStickerLit(dfEdge, "F", custom)).toBe(true);
+    expect(isStickerLit(drEdge, "R", custom)).toBe(true);
+    expect(isStickerLit(dlEdge, "D", custom)).toBe(false);
+    // Single-sticker selector U:U,F lights ONLY U sticker on UF edge
+    expect(isStickerLit(ufEdge, "U", custom)).toBe(true);
+    expect(isStickerLit(ufEdge, "F", custom)).toBe(false);
+  });
+
+  test("draft mode scales short side to 480p (even dims) and caps fps at 12", () => {
+    const portrait = resolveRenderConfig({
+      width: 1080,
+      height: 1920,
+      fps: 60,
+      draft: true,
+    });
+    expect(portrait.draft).toBe(true);
+    expect(portrait.width).toBe(480);
+    expect(portrait.height % 2).toBe(0);
+    expect(portrait.height).toBe(854);
+    expect(portrait.fps).toBe(12);
+
+    const square = resolveRenderConfig({
+      width: 1440,
+      height: 1440,
+      fps: 60,
+      draft: true,
+    });
+    expect(square.width).toBe(480);
+    expect(square.height).toBe(480);
+    expect(square.fps).toBe(12);
+  });
+
+  test("per-move pauseBefore and holdBefore insert emphasis pauses with upcomingMove", () => {
+    const plan = buildTimelinePlan({
+      moves: "R U R'",
+      inspectionMs: 0,
+      turnDurationMs: 200,
+      pauseBetweenMovesMs: 0,
+      doneHoldMs: 0,
+      pauseBefore: [0, 600, 0],
+    });
+
+    // Total = 200 (R) + 600 (pauseBefore U) + 200 (U) + 200 (R') = 1200ms
+    expect(plan.totalDurationMs).toBe(1200);
+
+    const duringHold = evaluateTimeline(plan, 450);
+    expect(duringHold.activeMove).toBeNull();
+    expect(duringHold.upcomingMove?.normalized).toBe("U");
+    expect(duringHold.upcomingMoveProgress).toBeCloseTo(250 / 600, 3);
+
+    const duringU = evaluateTimeline(plan, 900);
+    expect(duringU.activeMove?.move.normalized).toBe("U");
+
+    const planByName = buildTimelinePlan({
+      moves: "R U R'",
+      inspectionMs: 0,
+      turnDurationMs: 200,
+      pauseBetweenMovesMs: 0,
+      doneHoldMs: 0,
+      holdBefore: { "R'": 500 },
+    });
+    expect(planByName.totalDurationMs).toBe(1100);
+  });
+
+  test("continuous spherical camera and enriched moves.json face/direction fields", () => {
+    const dir = directionFromSpherical(0, 0);
+    expect(dir[0]).toBeCloseTo(0, 5);
+    expect(dir[1]).toBeCloseTo(0, 5);
+    expect(dir[2]).toBeCloseTo(1, 5);
+
+    const config = resolveRenderConfig({
+      moves: "R U' F2 Rw M x'",
+      inspectionMs: 0,
+      turnDurationMs: 200,
+      pauseBetweenMovesMs: 0,
+      doneHoldMs: 0,
+      camera: { azimuthDeg: 35, elevationDeg: 28, rollDeg: 5, distance: 1.1 },
+      pauseBefore: [0, 400],
+    });
+    const plan = buildTimelinePlan(config);
+    const frame = evaluateTimeline(plan, 100);
+    expect(frame.cameraRollDeg).toBeCloseTo(5, 5);
+    expect(frame.cameraDistance).toBeCloseTo(1.1, 5);
+
+    const json = buildMovesTimelineJson(plan, config);
+    expect(json.moves[0].face).toBe("R");
+    expect(json.moves[0].direction).toBe("cw");
+    expect(json.moves[0].turns).toBe(1);
+    expect(json.moves[1].face).toBe("U");
+    expect(json.moves[1].direction).toBe("ccw");
+    expect(json.moves[1].pauseBeforeMs).toBe(400);
+    expect(json.moves[2].face).toBe("F");
+    expect(json.moves[2].direction).toBe("double");
+    expect(json.moves[2].turns).toBe(2);
+    expect(json.moves[3].face).toBe("R");
+    expect(json.moves[3].isWide).toBe(true);
+    expect(json.moves[4].face).toBe("M");
+    expect(json.moves[4].isSlice).toBe(true);
+    expect(json.moves[5].face).toBe("x");
+    expect(json.moves[5].isRotation).toBe(true);
+    expect(json.moves[5].direction).toBe("ccw");
   });
 });

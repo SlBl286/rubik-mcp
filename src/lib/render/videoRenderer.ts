@@ -26,6 +26,7 @@ export interface RenderVideoResult {
   fps: number;
   frameCount: number;
   format: "mp4" | "webm";
+  draft: boolean;
   transparentBackground: boolean;
   embedOverlays: boolean;
   totalSolveMoves: number;
@@ -36,6 +37,7 @@ export interface RenderVideoOptions {
   publicBaseUrl?: string;
   outputsDir?: string;
   source?: "web" | "mcp";
+  onProgress?: (currentFrame: number, totalFrames: number) => void;
 }
 
 function sanitizeOutputName(name?: string): string {
@@ -55,12 +57,15 @@ function sanitizeOutputName(name?: string): string {
   return cleaned || `rubik_${Date.now()}`;
 }
 
-function runPlaywrightWorker(payload: {
-  baseUrl: string;
-  config: RenderJobConfig;
-  outputPath: string;
-  audioPath?: string;
-}): Promise<{ durationMs: number; frameCount: number }> {
+function runPlaywrightWorker(
+  payload: {
+    baseUrl: string;
+    config: RenderJobConfig;
+    outputPath: string;
+    audioPath?: string;
+  },
+  onProgress?: (currentFrame: number, totalFrames: number) => void
+): Promise<{ durationMs: number; frameCount: number }> {
   const workerPath = path.resolve(
     process.cwd(),
     "src",
@@ -75,11 +80,37 @@ function runPlaywrightWorker(payload: {
       stdio: ["pipe", "pipe", "pipe"],
     });
 
-    let stdout = "";
+    let stdoutBuf = "";
+    let lastDoneLine = "";
     let stderr = "";
 
     proc.stdout.on("data", (chunk) => {
-      stdout += chunk.toString("utf8");
+      stdoutBuf += chunk.toString("utf8");
+      const parts = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = parts.pop() ?? "";
+      for (const line of parts) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const msg = JSON.parse(trimmed) as {
+            type?: string;
+            ok?: boolean;
+            frame?: number;
+            totalFrames?: number;
+          };
+          if (
+            msg.type === "progress" &&
+            typeof msg.frame === "number" &&
+            typeof msg.totalFrames === "number"
+          ) {
+            onProgress?.(msg.frame, msg.totalFrames);
+          } else if (msg.type === "done" || msg.ok) {
+            lastDoneLine = trimmed;
+          }
+        } catch {
+          // ignore non-JSON line
+        }
+      }
     });
     proc.stderr.on("data", (chunk) => {
       stderr += chunk.toString("utf8");
@@ -103,9 +134,8 @@ function runPlaywrightWorker(payload: {
         return;
       }
       try {
-        const lines = stdout.trim().split(/\r?\n/);
-        const lastLine = lines[lines.length - 1] || "{}";
-        const parsed = JSON.parse(lastLine) as {
+        const finalLine = lastDoneLine || stdoutBuf.trim() || "{}";
+        const parsed = JSON.parse(finalLine) as {
           ok?: boolean;
           durationMs: number;
           frameCount: number;
@@ -184,12 +214,15 @@ export async function renderRubikAnimation(
   const server = await ensureRenderServer(options.baseUrl);
 
   try {
-    const { durationMs, frameCount } = await runPlaywrightWorker({
-      baseUrl: server.baseUrl,
-      config: renderConfig,
-      outputPath,
-      audioPath: tempAudioPath,
-    });
+    const { durationMs, frameCount } = await runPlaywrightWorker(
+      {
+        baseUrl: server.baseUrl,
+        config: renderConfig,
+        outputPath,
+        audioPath: tempAudioPath,
+      },
+      options.onProgress
+    );
 
     let movesJsonPath: string | undefined;
     if (config.exportMovesJson) {
@@ -236,6 +269,7 @@ export async function renderRubikAnimation(
       fps: config.fps,
       frameCount,
       format: config.format,
+      draft: Boolean(config.draft),
       transparentBackground: config.transparentBackground,
       embedOverlays: config.embedOverlays,
       totalSolveMoves: plan.totalSolveMoves,

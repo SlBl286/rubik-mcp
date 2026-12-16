@@ -1,4 +1,4 @@
-import type { CameraAngle, Vec3 } from "./types";
+import type { CameraAngle, CustomCameraConfig, Vec3 } from "./types";
 
 export const CAMERA_ANGLE_DIRS: Record<CameraAngle, Vec3> = {
   "front-top-right": [5.2, 4.3, 5.8],
@@ -25,7 +25,50 @@ export function normalizeVec3(v: Vec3): Vec3 {
   return [v[0] / len, v[1] / len, v[2] / len];
 }
 
-export function getCameraDirection(angle: CameraAngle): Vec3 {
+/**
+ * Convert spherical angles (azimuthDeg, elevationDeg) into a normalized camera direction vector.
+ * - azimuthDeg: 0 = +Z (front), +45 = front-right, -45 = front-left, 180 = back.
+ * - elevationDeg: 0 = level, +30 = looking down from above, -30 = looking up from below.
+ */
+export function directionFromSpherical(
+  azimuthDeg: number,
+  elevationDeg: number
+): Vec3 {
+  const clampedEl = Math.max(-89, Math.min(89, elevationDeg));
+  const az = (azimuthDeg * Math.PI) / 180;
+  const el = (clampedEl * Math.PI) / 180;
+  const cosEl = Math.cos(el);
+  return normalizeVec3([
+    Math.sin(az) * cosEl,
+    Math.sin(el),
+    Math.cos(az) * cosEl,
+  ]);
+}
+
+export function getCameraDirection(
+  angle: CameraAngle,
+  custom?: CustomCameraConfig
+): Vec3 {
+  if (
+    custom &&
+    (typeof custom.azimuthDeg === "number" ||
+      typeof custom.elevationDeg === "number")
+  ) {
+    // Derive fallback spherical angles from the preset angle if only one of azimuth/elevation is provided
+    const baseDir = normalizeVec3(
+      CAMERA_ANGLE_DIRS[angle] ?? CAMERA_ANGLE_DIRS["front-top-right"]
+    );
+    const defaultAz = (Math.atan2(baseDir[0], baseDir[2]) * 180) / Math.PI;
+    const defaultEl = (Math.asin(Math.max(-1, Math.min(1, baseDir[1]))) * 180) / Math.PI;
+
+    const azimuthDeg =
+      typeof custom.azimuthDeg === "number" ? custom.azimuthDeg : defaultAz;
+    const elevationDeg =
+      typeof custom.elevationDeg === "number" ? custom.elevationDeg : defaultEl;
+
+    return directionFromSpherical(azimuthDeg, elevationDeg);
+  }
+
   return normalizeVec3(
     CAMERA_ANGLE_DIRS[angle] ?? CAMERA_ANGLE_DIRS["front-top-right"]
   );

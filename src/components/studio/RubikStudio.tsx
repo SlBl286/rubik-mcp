@@ -39,7 +39,7 @@ import {
   type EasingType,
   type PhaseInput,
   type RenderJobConfig,
-  type SpotlightMode,
+  type SpotlightPreset,
 } from "@/lib/rubik";
 
 const CAMERA_ANGLE_OPTIONS = Object.entries(CAMERA_ANGLE_LABELS) as [
@@ -48,7 +48,7 @@ const CAMERA_ANGLE_OPTIONS = Object.entries(CAMERA_ANGLE_LABELS) as [
 ][];
 
 const SPOTLIGHT_OPTIONS = Object.entries(SPOTLIGHT_LABELS) as [
-  SpotlightMode,
+  SpotlightPreset,
   string,
 ][];
 
@@ -100,7 +100,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [cameraAngle, setCameraAngle] =
     useState<CameraAngle>("front-top-right");
-  const [spotlight, setSpotlight] = useState<SpotlightMode>("none");
+  const [spotlight, setSpotlight] = useState<SpotlightPreset>("none");
   const [cameraCuts, setCameraCuts] = useState<CameraCut[]>([]);
   const [cameraTransitionMs, setCameraTransitionMs] = useState<number>(320);
   const [idleMotion, setIdleMotion] = useState<boolean>(true);
@@ -707,13 +707,17 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
                       ))}
                     </select>
                     <select
-                      value={phase.spotlight ?? ""}
+                      value={
+                        typeof phase.spotlight === "string"
+                          ? phase.spotlight
+                          : ""
+                      }
                       onChange={(e) => {
                         const copy = [...phases];
                         copy[idx] = {
                           ...copy[idx],
                           spotlight: e.target.value
-                            ? (e.target.value as SpotlightMode)
+                            ? (e.target.value as SpotlightPreset)
                             : undefined,
                         };
                         setPhases(copy);
@@ -937,7 +941,7 @@ export const RubikStudio: React.FC<RubikStudioProps> = ({ user, onLogout }) => {
                 <select
                   value={spotlight}
                   onChange={(e) =>
-                    setSpotlight(e.target.value as SpotlightMode)
+                    setSpotlight(e.target.value as SpotlightPreset)
                   }
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-100"
                 >
