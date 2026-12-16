@@ -6,3 +6,4 @@ export * from "./state";
 export * from "./timeline";
 export * from "./presets";
 export * from "./exportJson";
+export * from "./diagram";

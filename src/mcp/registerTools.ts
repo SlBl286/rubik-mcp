@@ -3,6 +3,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  RUBIK_CASE_PRESETS,
   RUBIK_PRESETS,
   applyMoves,
   buildMovesTimelineJson,
@@ -10,7 +11,9 @@ import {
   createSolvedCubeState,
   getCubeFaces,
   isCubeSolved,
+  renderCubeDiagramSvg,
   resolveRenderConfig,
+  resolveSpotlightForPhase,
   tryParseMoves,
 } from "../lib/rubik";
 import {
@@ -886,6 +889,138 @@ export function createRubikMcpServer(
             {
               type: "text",
               text: JSON.stringify(result, null, 2),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                { error: err instanceof Error ? err.message : String(err) },
+                null,
+                2
+              ),
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // 8. render_rubik_diagram
+  server.registerTool(
+    "render_rubik_diagram",
+    {
+      description:
+        'Render a crisp 2D Rubik\'s Cube diagram as SVG saved to ./outputs/: either an unfolded 6-face Cube Net ("net") or a classic Top-Down OLL/PLL/Last-Layer Case Diagram ("top-down"). Also supports loading built-in casePreset IDs.',
+      inputSchema: {
+        kind: z
+          .enum(["net", "top-down"])
+          .default("net")
+          .describe(
+            '"net" = unfolded 6-face cross net (U/L/F/R/B/D); "top-down" = 3x3 U-face + 4 side strips (ideal for OLL/PLL case cards).'
+          ),
+        casePreset: z
+          .string()
+          .optional()
+          .describe(
+            `Optional built-in case preset ID: ${RUBIK_CASE_PRESETS.map((c) => c.id).join(", ")}.`
+          ),
+        setupMoves: z
+          .string()
+          .optional()
+          .describe("WCA setup moves applied to a solved cube."),
+        moves: z
+          .string()
+          .optional()
+          .describe("Optional additional moves applied after setupMoves."),
+        spotlight: spotlightSchema.optional(),
+        dimOpacity: z.number().min(0).max(1).optional(),
+        title: z.string().optional().describe("Optional Vietnamese/UTF-8 title above the diagram."),
+        subtitle: z.string().optional().describe("Optional algorithm subtitle below title."),
+        showFaceLabels: z.boolean().optional().default(true),
+        transparentBackground: z.boolean().optional().default(false),
+        backgroundColor: z.string().optional(),
+        outputName: z.string().optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const presetCase = args.casePreset
+          ? RUBIK_CASE_PRESETS.find((c) => c.id === args.casePreset)
+          : undefined;
+        if (args.casePreset && !presetCase) {
+          throw new Error(
+            `Unknown casePreset "${args.casePreset}". Available: ${RUBIK_CASE_PRESETS.map((c) => c.id).join(", ")}`
+          );
+        }
+
+        const effectiveSetup = args.setupMoves ?? presetCase?.setupMoves ?? "";
+        const effectiveMoves = args.moves ?? "";
+        let state = createSolvedCubeState();
+        if (effectiveSetup.trim()) {
+          const parsed = tryParseMoves(effectiveSetup);
+          if (!parsed.ok) throw new Error(`setupMoves: ${parsed.error}`);
+          state = applyMoves(state, parsed.moves);
+        }
+        if (effectiveMoves.trim()) {
+          const parsed = tryParseMoves(effectiveMoves);
+          if (!parsed.ok) throw new Error(`moves: ${parsed.error}`);
+          state = applyMoves(state, parsed.moves);
+        }
+
+        const resolvedSpot = resolveSpotlightForPhase(
+          args.spotlight ?? presetCase?.spotlight ?? "none",
+          presetCase?.category ?? "DIAGRAM",
+          "SOLVE",
+          args.dimOpacity
+        );
+
+        const { svg, width, height } = renderCubeDiagramSvg(state, {
+          kind: args.kind,
+          spotlight: resolvedSpot,
+          dimOpacity: args.dimOpacity,
+          title: args.title ?? presetCase?.name,
+          subtitle: args.subtitle ?? presetCase?.solutionMoves,
+          showFaceLabels: args.showFaceLabels,
+          transparentBackground: args.transparentBackground,
+          backgroundColor: args.backgroundColor,
+        });
+
+        const outputsDir = path.resolve(process.cwd(), "outputs");
+        fs.mkdirSync(outputsDir, { recursive: true });
+        const rawBase =
+          args.outputName?.trim() ||
+          presetCase?.id ||
+          `rubik_${args.kind}_${Date.now()}`;
+        const cleanBase =
+          rawBase.replace(/\.svg$/i, "").replace(/[^a-zA-Z0-9_-]+/g, "_") ||
+          `rubik_${args.kind}`;
+        const outputPath = path.resolve(outputsDir, `${cleanBase}.svg`);
+        fs.writeFileSync(outputPath, svg, "utf8");
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  outputPath,
+                  downloadUrl: buildOutputDownloadUrl(
+                    outputPath,
+                    options.publicBaseUrl
+                  ),
+                  kind: args.kind,
+                  width,
+                  height,
+                  format: "svg",
+                },
+                null,
+                2
+              ),
             },
           ],
         };

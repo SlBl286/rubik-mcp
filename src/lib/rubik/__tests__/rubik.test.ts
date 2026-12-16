@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   MoveParseError,
+  RUBIK_CASE_PRESETS,
   applyEasing,
   applyMoves,
   buildMovesTimelineJson,
@@ -14,6 +15,7 @@ import {
   isCubeSolved,
   isStickerLit,
   parseMoves,
+  renderCubeDiagramSvg,
   resolveRenderConfig,
   resolveSpotlightForPhase,
   tryParseMoves,
@@ -406,5 +408,38 @@ describe("Timeline Planner", () => {
     expect(json.moves[5].face).toBe("x");
     expect(json.moves[5].isRotation).toBe(true);
     expect(json.moves[5].direction).toBe("ccw");
+  });
+
+  test("2D Net and Top-Down Case Diagrams render valid SVG and all case presets solve cleanly", () => {
+    for (const preset of RUBIK_CASE_PRESETS) {
+      const scrambled = applyMoves(
+        createSolvedCubeState(),
+        parseMoves(preset.setupMoves)
+      );
+      const solved = applyMoves(scrambled, parseMoves(preset.solutionMoves));
+      expect(isCubeSolved(solved)).toBe(true);
+    }
+
+    const suneState = applyMoves(
+      createSolvedCubeState(),
+      parseMoves("R U2 R' U' R U' R'")
+    );
+    const net = renderCubeDiagramSvg(suneState, {
+      kind: "net",
+      title: "Trải phẳng Sune",
+    });
+    expect(net.svg).toContain("<svg");
+    expect(net.svg).toContain("Trải phẳng Sune");
+    expect(net.width).toBeGreaterThan(400);
+
+    const topDown = renderCubeDiagramSvg(suneState, {
+      kind: "top-down",
+      spotlight: "oll",
+      title: "OLL 27 — Sune",
+      subtitle: "R U R' U R U2 R'",
+    });
+    expect(topDown.svg).toContain("<svg");
+    expect(topDown.svg).toContain("OLL 27 — Sune");
+    expect(topDown.width).toBeGreaterThan(300);
   });
 });

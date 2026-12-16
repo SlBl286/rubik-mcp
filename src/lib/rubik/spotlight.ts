@@ -20,7 +20,7 @@ export const SPOTLIGHT_LABELS: Record<SpotlightPreset, string> = {
   pll: "PLL (Full Color)",
 };
 
-export const DEFAULT_DIM_OPACITY = 0.22;
+export const DEFAULT_DIM_OPACITY = 0;
 
 const VALID_FACES = new Set<FaceKey>(["U", "D", "F", "B", "R", "L"]);
 

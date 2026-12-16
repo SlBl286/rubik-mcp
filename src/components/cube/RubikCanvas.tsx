@@ -183,8 +183,9 @@ function createTurnArrowMeshes(
   const avgLayer =
     move.layers.reduce((sum, l) => sum + l, 0) / Math.max(1, move.layers.length);
   const isOuterSingle = move.layers.length === 1 && Math.abs(move.layers[0]) === 1;
-  const axisOffset = isOuterSingle ? avgLayer * spacing * 1.12 : avgLayer * spacing;
-  const radius = isOuterSingle ? 2.02 : 2.15;
+  const axisOffset = isOuterSingle ? avgLayer * spacing * 1.18 : avgLayer * spacing;
+  // Cube corners swing to sqrt(1.5^2 + 1.5^2) ≈ 2.12; keep arrow safely outside (~2.42+)
+  const radius = isOuterSingle ? 2.42 : 2.48;
 
   // Project camera direction onto (u, v) plane so the arc is always on the camera-facing side
   const camVec = new THREE.Vector3(...cameraDir).normalize();
@@ -219,10 +220,12 @@ function createTurnArrowMeshes(
     metalness: 0.1,
     transparent: true,
     opacity,
+    depthTest: false,
     depthWrite: false,
   });
 
   const tubeMesh = new THREE.Mesh(tubeGeo, arrowMat);
+  tubeMesh.renderOrder = 20;
   group.add(tubeMesh);
 
   // Tangent at the tip in direction of motion
@@ -236,6 +239,7 @@ function createTurnArrowMeshes(
   const tipPos = points[points.length - 1].clone().addScaledVector(tangent, 0.14);
   coneMesh.position.copy(tipPos);
   coneMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+  coneMesh.renderOrder = 20;
   group.add(coneMesh);
 
   return group;
@@ -466,7 +470,7 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
 
     const stickerMaterials = new Map<FaceColor, THREE.MeshStandardMaterial>();
     const dimMaterials = new Map<FaceColor, THREE.MeshStandardMaterial>();
-    const baseGray = new THREE.Color(0x2d3442);
+    const baseGray = new THREE.Color(0x232834);
 
     for (const [key, hex] of Object.entries(paletteHex) as [
       FaceColor,
@@ -491,8 +495,8 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       dimMaterials.set(
         key,
         new THREE.MeshStandardMaterial({
-          color: baseGray.clone().lerp(new THREE.Color(hex), 0.22),
-          roughness: 0.62,
+          color: baseGray.clone(),
+          roughness: 0.68,
           metalness: 0.05,
         })
       );
@@ -588,7 +592,7 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       turnArrowContainer,
       dimMaterials,
       paletteHex,
-      lastDimOpacity: 0.22,
+      lastDimOpacity: 0,
       stickerEntries,
     };
     onReady?.();
@@ -670,11 +674,11 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     const activeSpotlight = frameState.spotlight ?? "none";
     const resolvedDim = getSpotlightDimOpacity(activeSpotlight, dimOpacity);
     if (Math.abs(resolvedDim - ctx.lastDimOpacity) > 0.001) {
-      const baseGray = new THREE.Color(0x2d3442);
+      const baseGray = new THREE.Color(0x232834);
       for (const [colorKey, mat] of dimMaterials.entries()) {
         const litColor = new THREE.Color(paletteHex[colorKey]);
         mat.color.copy(baseGray).lerp(litColor, resolvedDim);
-        mat.roughness = 0.62 - resolvedDim * 0.25;
+        mat.roughness = 0.68 - resolvedDim * 0.3;
       }
       ctx.lastDimOpacity = resolvedDim;
     }
