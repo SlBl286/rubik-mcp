@@ -289,14 +289,9 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     camera: THREE.PerspectiveCamera;
     cubeRoot: THREE.Group;
     cubieGroups: Map<string, THREE.Group>;
-    cubieBodies: Map<string, THREE.Mesh>;
-    bodyMaterial: THREE.MeshStandardMaterial;
-    highlightBodyMaterial: THREE.MeshStandardMaterial;
-    layerHighlightGroup: THREE.Group;
-    layerHighlightMesh: THREE.Mesh;
-    layerHighlightMat: THREE.MeshBasicMaterial;
     turnArrowContainer: THREE.Group;
     dimMaterials: Map<FaceColor, THREE.MeshStandardMaterial>;
+    brightMaterials: Map<FaceColor, THREE.MeshStandardMaterial>;
     paletteHex: Record<FaceColor, string>;
     lastDimOpacity: number;
     stickerEntries: Array<{
@@ -432,14 +427,6 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       metalness: 0.12,
     });
 
-    const highlightBodyMaterial = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(bodyColor).lerp(new THREE.Color("#38bdf8"), 0.25),
-      emissive: new THREE.Color("#38bdf8"),
-      emissiveIntensity: 0.32,
-      roughness: Math.max(0.15, bodyRoughness - 0.1),
-      metalness: 0.18,
-    });
-
     const stickerSize = Math.max(
       0.65,
       Math.min(0.96, cubeStyle?.stickerSize ?? 0.895)
@@ -470,23 +457,26 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
 
     const stickerMaterials = new Map<FaceColor, THREE.MeshStandardMaterial>();
     const dimMaterials = new Map<FaceColor, THREE.MeshStandardMaterial>();
+    const brightMaterials = new Map<FaceColor, THREE.MeshStandardMaterial>();
     const baseGray = new THREE.Color(0x232834);
+    const pureWhite = new THREE.Color(0xffffff);
 
     for (const [key, hex] of Object.entries(paletteHex) as [
       FaceColor,
       string,
     ][]) {
+      const baseColor = new THREE.Color(hex);
       const litMat =
         stickerClearcoat > 0
           ? new THREE.MeshPhysicalMaterial({
-              color: new THREE.Color(hex),
+              color: baseColor.clone(),
               roughness: stickerRoughness,
               metalness: stickerMetalness,
               clearcoat: stickerClearcoat,
               clearcoatRoughness: 0.12,
             })
           : new THREE.MeshStandardMaterial({
-              color: new THREE.Color(hex),
+              color: baseColor.clone(),
               roughness: stickerRoughness,
               metalness: stickerMetalness,
             });
@@ -500,35 +490,29 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
           metalness: 0.05,
         })
       );
+
+      // Brightened version of each sticker color for highlightLayer (clean self-illuminated lift)
+      const brightColor = baseColor.clone().lerp(pureWhite, 0.22);
+      brightMaterials.set(
+        key,
+        new THREE.MeshStandardMaterial({
+          color: brightColor,
+          emissive: baseColor.clone(),
+          emissiveIntensity: 0.55,
+          roughness: Math.max(0.08, stickerRoughness - 0.1),
+          metalness: stickerMetalness,
+        })
+      );
     }
 
     const cubeRoot = new THREE.Group();
     scene.add(cubeRoot);
-
-    // Translucent glowing highlight frame for highlightLayer
-    const layerHighlightGroup = new THREE.Group();
-    const layerHighlightGeo = new THREE.BoxGeometry(3.16, 3.16, 1.06);
-    const layerHighlightMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const layerHighlightMesh = new THREE.Mesh(
-      layerHighlightGeo,
-      layerHighlightMat
-    );
-    layerHighlightGroup.add(layerHighlightMesh);
-    layerHighlightGroup.visible = false;
-    cubeRoot.add(layerHighlightGroup);
 
     // Dynamic 3D turn arrow container attached to cubeRoot so it moves with cube idle/shake
     const turnArrowContainer = new THREE.Group();
     cubeRoot.add(turnArrowContainer);
 
     const cubieGroups = new Map<string, THREE.Group>();
-    const cubieBodies = new Map<string, THREE.Mesh>();
     const stickerEntries: Array<{
       mesh: THREE.Mesh;
       cubie: CubieState;
@@ -544,7 +528,6 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
         bodyMesh.castShadow = true;
       }
       group.add(bodyMesh);
-      cubieBodies.set(cubie.id, bodyMesh);
 
       const isCenterCubie =
         Math.abs(cubie.homePos[0]) +
@@ -583,14 +566,9 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       camera,
       cubeRoot,
       cubieGroups,
-      cubieBodies,
-      bodyMaterial,
-      highlightBodyMaterial,
-      layerHighlightGroup,
-      layerHighlightMesh,
-      layerHighlightMat,
       turnArrowContainer,
       dimMaterials,
+      brightMaterials,
       paletteHex,
       lastDimOpacity: 0,
       stickerEntries,
@@ -602,9 +580,6 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       sceneRef.current = null;
       bodyGeometry.dispose();
       bodyMaterial.dispose();
-      highlightBodyMaterial.dispose();
-      layerHighlightGeo.dispose();
-      layerHighlightMat.dispose();
       stickerGeometry.dispose();
       centerStickerGeometry.dispose();
       shadowPlaneGeo?.dispose();
@@ -613,6 +588,9 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
         mat.dispose();
       }
       for (const mat of dimMaterials.values()) {
+        mat.dispose();
+      }
+      for (const mat of brightMaterials.values()) {
         mat.dispose();
       }
       renderer.dispose();
@@ -658,19 +636,18 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       camera,
       cubeRoot,
       cubieGroups,
-      cubieBodies,
-      bodyMaterial,
-      highlightBodyMaterial,
-      layerHighlightGroup,
-      layerHighlightMesh,
-      layerHighlightMat,
       turnArrowContainer,
       dimMaterials,
+      brightMaterials,
       paletteHex,
       stickerEntries,
     } = ctx;
 
-    // -1. Apply spotlight sticker mask & dynamic dimOpacity
+    const activeMove = frameState.activeMove;
+    const upcomingMove = frameState.upcomingMove ?? null;
+    const focusMove = activeMove?.move ?? upcomingMove;
+
+    // -1. Apply spotlight sticker mask, dynamic dimOpacity, and clean sticker brightening for highlightLayer
     const activeSpotlight = frameState.spotlight ?? "none";
     const resolvedDim = getSpotlightDimOpacity(activeSpotlight, dimOpacity);
     if (Math.abs(resolvedDim - ctx.lastDimOpacity) > 0.001) {
@@ -683,11 +660,33 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       ctx.lastDimOpacity = resolvedDim;
     }
 
+    const showLayerHighlight = Boolean(highlightLayer && focusMove);
+    const highlightedCubieIds = new Set<string>();
+    if (showLayerHighlight && focusMove) {
+      const layerEnvelope = activeMove
+        ? 0.45 + 0.55 * Math.sin(Math.min(1, Math.max(0, activeMove.progress)) * Math.PI)
+        : 0.75;
+      for (const mat of brightMaterials.values()) {
+        mat.emissiveIntensity = 0.35 + 0.38 * layerEnvelope;
+      }
+      for (const cubie of frameState.baseState.cubies) {
+        if (isCubieAffectedByMove(cubie, focusMove)) {
+          highlightedCubieIds.add(cubie.id);
+        }
+      }
+    }
+
     for (const entry of stickerEntries) {
       const lit = isStickerLit(entry.cubie, entry.localFace, activeSpotlight);
-      entry.mesh.material = lit
-        ? entry.litMaterial
-        : (dimMaterials.get(entry.colorKey) ?? entry.litMaterial);
+      if (!lit) {
+        entry.mesh.material =
+          dimMaterials.get(entry.colorKey) ?? entry.litMaterial;
+      } else if (showLayerHighlight && highlightedCubieIds.has(entry.cubie.id)) {
+        entry.mesh.material =
+          brightMaterials.get(entry.colorKey) ?? entry.litMaterial;
+      } else {
+        entry.mesh.material = entry.litMaterial;
+      }
     }
 
     // 0. Apply per-frame / per-phase interpolated camera direction & continuous params
@@ -713,10 +712,6 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     let posOffsetX = 0;
     let posOffsetY = 0;
     let posOffsetZ = 0;
-
-    const activeMove = frameState.activeMove;
-    const upcomingMove = frameState.upcomingMove ?? null;
-    const focusMove = activeMove?.move ?? upcomingMove;
 
     if (frameState.phaseKind === "DONE" && showcaseOnDone) {
       const t = frameState.phaseProgress;
@@ -777,18 +772,7 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
     const rotQuat = new THREE.Quaternion();
     const spacing = 1.004;
 
-    // 2. Position cubies & optionally highlight affected layer
-    const showLayerHighlight = Boolean(highlightLayer && focusMove);
-    const layerEnvelope = activeMove
-      ? Math.sin(Math.min(1, Math.max(0, activeMove.progress)) * Math.PI)
-      : upcomingMove
-        ? 0.55 + 0.35 * Math.sin((frameState.upcomingMoveProgress ?? 0.5) * Math.PI)
-        : 0;
-
-    if (showLayerHighlight && focusMove) {
-      highlightBodyMaterial.emissiveIntensity = 0.2 + 0.35 * layerEnvelope;
-    }
-
+    // 2. Position cubies
     for (const cubie of frameState.baseState.cubies) {
       const group = cubieGroups.get(cubie.id);
       if (!group) continue;
@@ -801,57 +785,16 @@ export const RubikCanvas: React.FC<RubikCanvasProps> = ({
       const q = mat3ToQuat(cubie.rot);
       rotQuat.set(q[0], q[1], q[2], q[3]);
 
-      const isAffectedByActive = Boolean(
-        activeMove && isCubieAffectedByMove(cubie, activeMove.move)
-      );
-      const isAffectedByFocus = Boolean(
-        focusMove && isCubieAffectedByMove(cubie, focusMove)
-      );
-
-      if (isAffectedByActive) {
+      if (activeMove && isCubieAffectedByMove(cubie, activeMove.move)) {
         posVec.applyQuaternion(animQuat);
         rotQuat.premultiply(animQuat);
       }
 
       group.position.copy(posVec);
       group.quaternion.copy(rotQuat);
-
-      const bodyMesh = cubieBodies.get(cubie.id);
-      if (bodyMesh) {
-        bodyMesh.material =
-          showLayerHighlight && isAffectedByFocus
-            ? highlightBodyMaterial
-            : bodyMaterial;
-      }
     }
 
-    // 3. Translucent glowing slice highlight frame
-    if (showLayerHighlight && focusMove) {
-      const minL = Math.min(...focusMove.layers);
-      const maxL = Math.max(...focusMove.layers);
-      const centerL = ((minL + maxL) / 2) * spacing;
-      const thickness = (maxL - minL + 1) * spacing + 0.08;
-      const span = 3.14;
-
-      if (focusMove.axis === "x") {
-        layerHighlightMesh.scale.set(thickness / 3.16, span / 3.16, span / 1.06);
-        layerHighlightMesh.position.set(centerL, 0, 0);
-      } else if (focusMove.axis === "y") {
-        layerHighlightMesh.scale.set(span / 3.16, thickness / 3.16, span / 1.06);
-        layerHighlightMesh.position.set(0, centerL, 0);
-      } else {
-        layerHighlightMesh.scale.set(span / 3.16, span / 3.16, thickness / 1.06);
-        layerHighlightMesh.position.set(0, 0, centerL);
-      }
-
-      layerHighlightGroup.quaternion.copy(activeMove ? animQuat : new THREE.Quaternion());
-      layerHighlightMat.opacity = 0.1 + 0.16 * layerEnvelope;
-      layerHighlightGroup.visible = true;
-    } else {
-      layerHighlightGroup.visible = false;
-    }
-
-    // 4. 3D Turn Direction Arrow
+    // 3. 3D Turn Direction Arrow
     while (turnArrowContainer.children.length > 0) {
       const child = turnArrowContainer.children[0];
       turnArrowContainer.remove(child);
